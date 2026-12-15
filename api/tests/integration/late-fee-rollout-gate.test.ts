@@ -38,7 +38,7 @@ describe('late fee rollout gate', () => {
   it('accrues nothing until someone confirms the old API has stopped', async () => {
     const borrower = await createUserWithWallet(0);
     const loanId = await createOverdueLoan(borrower.user.walletId, borrower.user.id);
-    clock.freeze(new Date('2026-01-10T09:00:00.000Z'));
+    clock.freeze(new Date('2026-01-12T09:00:00.000Z'));
 
     await accrueLateFees();
 
@@ -51,7 +51,7 @@ describe('late fee rollout gate', () => {
   it('accrues once the old API has been confirmed stopped', async () => {
     const borrower = await createUserWithWallet(0);
     const loanId = await createOverdueLoan(borrower.user.walletId, borrower.user.id);
-    clock.freeze(new Date('2026-01-10T09:00:00.000Z'));
+    clock.freeze(new Date('2026-01-12T09:00:00.000Z'));
 
     await confirmOldApiStopped(clock.now());
     await accrueLateFees();

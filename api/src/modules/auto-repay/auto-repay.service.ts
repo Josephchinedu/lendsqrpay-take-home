@@ -8,6 +8,7 @@ import { logger } from '../../lib/logger';
 import { roundMoney } from '../../lib/money';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { accrueForLoan } from '../loans/late-fees';
+import { isLateFeesUnlocked } from '../rollout/rollout.service';
 import { outstandingOnLoan, parseSchedule } from '../loans/loan.presenter';
 import type { LoanRow } from '../loans/loan.types';
 import { remainingOnInstalment } from '../loans/schedule';
@@ -198,7 +199,7 @@ export async function executeAttempt(attemptId: number, now: Date = clock.now())
   const loanId = Number(attempt.loan_id);
 
   // Late fees run in their own transaction and must come before the locks below.
-  if (config.lateFees.enabled) {
+  if (config.lateFees.enabled && (await isLateFeesUnlocked())) {
     await accrueForLoan(loanId, lagosDate(now));
   }
 

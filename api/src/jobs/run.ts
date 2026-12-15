@@ -2,12 +2,15 @@ import { db } from '../db/knex';
 import { logger } from '../lib/logger';
 import { runAutoRepayTick } from '../modules/auto-repay/auto-repay.service';
 import { accrueLateFees } from '../modules/loans/late-fees';
+import { confirmOldApiStopped } from '../modules/rollout/rollout.service';
+import { clock } from '../lib/clock';
 import { markOverdueLoans } from './mark-overdue-loans';
 
 const jobs: Record<string, () => Promise<unknown>> = {
   'mark-overdue': markOverdueLoans,
   'accrue-late-fees': accrueLateFees,
   'auto-repay-tick': () => runAutoRepayTick(),
+  'confirm-old-api-stopped': () => confirmOldApiStopped(clock.now()),
 };
 
 async function main(): Promise<void> {

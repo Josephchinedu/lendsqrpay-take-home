@@ -9,3 +9,10 @@ coverage
 next-env.d.ts
 *.tsbuildinfo
 dump.rdb
+
+# AI tool files and folders: local only, never committed
+.gstack/
+.claude/
+.superpowers/
+CLAUDE.md
+AGENTS.md

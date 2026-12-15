@@ -2,6 +2,7 @@ import { db } from '../../db/knex';
 import { clock } from '../../lib/clock';
 import { lagosDate, parseDateString, toDateString } from '../../lib/dates';
 import { roundMoney, toKobo, fromKobo } from '../../lib/money';
+import { isLateFeesUnlocked } from '../rollout/rollout.service';
 import { parseSchedule, serialiseSchedule } from './loan.presenter';
 import type { Instalment, LoanRow } from './loan.types';
 import { remainingOnInstalment, splitPaid, withLateFeeDefaults } from './schedule';
@@ -68,6 +69,9 @@ export function accrueInstalmentFees(
 
 /** Brings late fees up to date for every loan with an overdue instalment. Safe to run repeatedly. */
 export async function accrueLateFees(now: Date = clock.now()): Promise<{ loans: number; days: number }> {
+  if (!(await isLateFeesUnlocked())) {
+    return { loans: 0, days: 0 };
+  }
   const today = lagosDate(now);
   const loanIds = await db<LoanRow>('loans')
     .whereIn('status', ['active', 'overdue'])

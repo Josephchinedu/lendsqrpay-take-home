@@ -4,6 +4,7 @@ import { db } from '../../src/db/knex';
 import { accrueLateFees } from '../../src/modules/loans/late-fees';
 import { buildLoanTerms } from '../../src/modules/loans/schedule';
 import { clock } from '../../src/lib/clock';
+import { confirmOldApiStopped } from '../../src/modules/rollout/rollout.service';
 import { closeConnections, createUserWithWallet, resetDatabase } from '../helpers/factories';
 
 const app = createApp();
@@ -34,7 +35,10 @@ async function createOverdueLoan(walletId: number, userId: number) {
 }
 
 describe('late fees end to end', () => {
-  beforeEach(resetDatabase);
+  beforeEach(async () => {
+    await resetDatabase();
+    await confirmOldApiStopped(clock.now());
+  });
   afterEach(() => clock.unfreeze());
   afterAll(closeConnections);
 
