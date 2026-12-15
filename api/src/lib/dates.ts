@@ -20,6 +20,17 @@ export function parseDateString(value: string): Date {
   return new Date(`${value}T00:00:00.000Z`);
 }
 
+/** The Africa/Lagos calendar date (YYYY-MM-DD) of an instant. */
+export function lagosDate(instant: Date): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: BUSINESS_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(instant);
+}
+
+/** An instalment is overdue from the start of the Lagos day after its due date. */
 export function isPastDue(dueDate: string, now: Date = clock.now()): boolean {
-  return parseDateString(dueDate).getTime() < now.getTime();
+  return lagosDate(now) > dueDate;
 }

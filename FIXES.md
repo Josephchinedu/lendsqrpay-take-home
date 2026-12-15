@@ -70,3 +70,13 @@ The migration `20261215100000_harden_idempotency_keys` archives duplicate key ro
 
 ---
 
+## LP-104: Lagos borrowers marked overdue on their due date
+
+**Root cause.** Due dates are stored as dates, and the code turned them into midnight UTC. Midnight UTC is 01:00 in Lagos, so an instalment counted as overdue from 01:00 on its due day. The overdue job compared the due date with the database's `NOW()`, which has the same effect. Both broke the README rule that business logic uses the Lagos calendar day and the business clock.
+
+**Why this fix.** One helper, `lagosDate()`, gives the Lagos calendar date of an instant, and both `isPastDue` and the overdue job compare dates, not times. An instalment is overdue from the start of the day after it is due. The job takes the clock as an argument, so the worker and tests use the same time. The obvious alternative, shifting due dates to 23:00 UTC, would have fixed Lagos but broken the date for any future region, and it still used the database clock.
+
+**Corrupted data.** Loans that were marked overdue during their due day. `sql/lp-104-early-overdue.sql` lists loans that are overdue while their due date is still today or later. The repair statement moves them back to `active`. The next run of the overdue job marks them correctly after the due day has ended. Run it once after the deploy.
+
+---
+
