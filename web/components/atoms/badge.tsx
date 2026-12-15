@@ -11,7 +11,7 @@ const badgeVariants = cva(
         default: 'bg-primary text-primary-foreground',
         secondary: 'bg-secondary text-secondary-foreground',
         success: 'bg-success/12 text-success',
-        warning: 'bg-warning/15 text-[oklch(0.5_0.12_60)]',
+        warning: 'bg-warning/15 text-warning',
         destructive: 'bg-destructive/10 text-destructive',
         brand: 'bg-accent text-accent-foreground',
         outline: 'border text-foreground',
