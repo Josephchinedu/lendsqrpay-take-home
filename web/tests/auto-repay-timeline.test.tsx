@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { AutoRepayTimeline } from '@/components/organisms/auto-repay-timeline';
 import { attemptsRefetchInterval } from '@/hooks/use-auto-repay';
@@ -81,11 +81,5 @@ describe('attemptsRefetchInterval', () => {
     expect(attemptsRefetchInterval([attempt({ result: 'running' })])).toBe(5_000);
     expect(attemptsRefetchInterval([attempt({ result: 'collected' })])).toBe(false);
     expect(attemptsRefetchInterval(undefined)).toBe(false);
-  });
-});
-
-
-  it('is available for async assertions', async () => {
-    await waitFor(() => expect(true).toBe(true));
   });
 });
