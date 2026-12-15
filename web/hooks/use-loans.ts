@@ -13,7 +13,7 @@ export function useLoans() {
 
 export function useLoan(loanId: number) {
   return useQuery({
-    queryKey: ['loan'],
+    queryKey: ['loan', loanId],
     queryFn: async ({ signal }) => (await api.get<{ data: LoanDetail }>(`/loans/${loanId}`, { signal })).data,
     staleTime: 0,
   });
@@ -33,6 +33,7 @@ export function useApplyForLoan() {
 }
 
 export function useRepayLoan(loanId: number) {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (amount: number) =>
       (
@@ -41,5 +42,11 @@ export function useRepayLoan(loanId: number) {
           { amount },
         )
       ).data,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['wallet'] });
+      void queryClient.invalidateQueries({ queryKey: ['loans'] });
+      void queryClient.invalidateQueries({ queryKey: ['loan', loanId] });
+      void queryClient.invalidateQueries({ queryKey: ['transactions'] });
+    },
   });
 }

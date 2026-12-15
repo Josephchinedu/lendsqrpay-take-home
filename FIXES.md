@@ -110,3 +110,13 @@ Not on the ticket list. The README says every call to `POST /webhooks/funding` c
 
 ---
 
+## LP-107: dashboard shows the old balance after a repayment, and sometimes another loan's data
+
+**Root cause.** The loan detail query used the key `['loan']` with no loan id, so opening a second loan showed the cached data of the first until the refetch finished. The repayment mutation did not invalidate any query, so the wallet, loan list and transactions kept their old values until the page was hard-refreshed (the query client's 60-second stale time kept them).
+
+**Why this fix.** The loan key now includes the loan id, so each loan has its own cache entry. A successful repayment invalidates the wallet, loan list, that loan and the transaction list, which is the same set a transfer already refreshes. The transaction request also stopped sending `walletId`, which the API no longer reads (LP-106).
+
+**Corrupted data.** None. This is a client-side cache. Repair: none. Ask support to have borrowers hard-refresh once after the deploy, since the old bundle keeps its cache until reloaded.
+
+---
+

@@ -3,7 +3,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api-client';
 import type { Pagination, Transaction, Wallet } from '@/lib/types';
-import { useSession } from './use-session';
 
 export function useWallet() {
   return useQuery({
@@ -13,14 +12,12 @@ export function useWallet() {
 }
 
 export function useTransactions(page: number, limit = 10) {
-  const { data: session } = useSession();
   return useQuery({
     queryKey: ['transactions', page, limit],
-    enabled: Boolean(session),
     placeholderData: keepPreviousData,
     queryFn: ({ signal }) =>
       api.get<{ data: Transaction[]; meta: Pagination }>(
-        `/wallet/transactions?walletId=${session?.walletId}&page=${page}&limit=${limit}&sort=desc`,
+        `/wallet/transactions?page=${page}&limit=${limit}&sort=desc`,
         { signal },
       ),
   });
