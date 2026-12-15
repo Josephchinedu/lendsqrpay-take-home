@@ -40,3 +40,13 @@ The migration `20261215100000_harden_idempotency_keys` archives duplicate key ro
 
 ---
 
+## LP-108: borrower with two active loans
+
+**Root cause.** `applyForLoan` checked for an open loan before it took the wallet lock. Two applications that arrived together both passed the check and both disbursed.
+
+**Why this fix.** The wallet is locked first and the open-loan check is a locking read, so applications for the same borrower run one after another. The obvious alternative, a unique constraint on open loans per user, does not work here because a closed loan and an open loan share the same column values, and MySQL has no partial unique index. A serialized check is the right fit.
+
+**Corrupted data.** Four borrowers hold two open loans on the seeded data. `sql/lp-108-double-open-loans.sql` lists them. Repair is a risk decision, not a script. Each second loan has already been disbursed to the wallet, so cancelling it would mean a debit the borrower may not be able to cover. Recommended: risk reviews each pair, keeps the older loan, and either restructures the newer one or agrees a repayment plan. Do not close loans automatically.
+
+---
+
