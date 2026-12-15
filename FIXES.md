@@ -36,7 +36,7 @@ Repair, once finance agrees the amounts: for each listed wallet, check `transfer
 
 The migration `20261215100000_harden_idempotency_keys` archives duplicate key rows to `idempotency_keys_archived_duplicates` before it adds the unique index, so it runs on the production data as it is. It removes nothing else.
 
-**Corrupted data.** Twelve customers were debited twice, with a combined extra debit of NGN 1,423,200.00 (the 12 transfers plus NGN 100.00 fee each). `sql/lp-102-duplicate-transfers.sql` lists them with the second reference, the wallets and the amount debited again. Repair, once finance agrees: for each row, post a reversal in one transaction. Credit the sender `amount + fee`, debit the receiver `amount`, and write both ledger rows with a reversal reference. This needs a ledger category for reversals, which the current enum does not have. Add it in an expand migration before running the reversal, so the repair is recorded in the ledger and not hidden in a balance edit.
+**Corrupted data.** Twelve customers were debited twice, with a combined extra debit of NGN 1,126,200.00 (the 12 transfers of NGN 1,125,000.00 plus a NGN 100.00 fee each). `sql/lp-102-duplicate-transfers.sql` lists them with the second reference, the wallets and the amount debited again. Repair, once finance agrees: for each row, post a reversal in one transaction. Credit the sender `amount + fee`, debit the receiver `amount`, and write both ledger rows with a reversal reference. This needs a ledger category for reversals, which the current enum does not have. Add it in an expand migration before running the reversal, so the repair is recorded in the ledger and not hidden in a balance edit.
 
 ---
 
