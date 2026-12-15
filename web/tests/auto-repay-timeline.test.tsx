@@ -30,7 +30,8 @@ describe('AutoRepayTimeline', () => {
   beforeEach(() => vi.mocked(api.get).mockReset());
 
   it('shows a loading state while attempts load', () => {
-    vi.mocked(api.get).mockReturnValue(new Promise(() => {}));
+    // Settles after the assertion, so the test can finish without a pending request.
+    vi.mocked(api.get).mockReturnValue(new Promise((resolve) => setTimeout(() => resolve({ data: [] }), 200)));
     renderWithClient(<AutoRepayTimeline loanId={7} />);
     expect(screen.getByText('Loading attempts')).toBeInTheDocument();
   });
