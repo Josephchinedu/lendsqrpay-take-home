@@ -28,6 +28,12 @@ autoRepayRouter.put(
   },
 );
 
+autoRepayRouter.get('/:id/auto-repay', authenticate, validate('params', loanIdParamsSchema), async (req, res) => {
+  requireEnabled();
+  const { id } = input(req, 'params', loanIdParamsSchema);
+  res.json({ data: await autoRepayService.getAutoRepay(requireUser(req), id) });
+});
+
 autoRepayRouter.get('/:id/auto-repay/attempts', authenticate, validate('params', loanIdParamsSchema), async (req, res) => {
   requireEnabled();
   const { id } = input(req, 'params', loanIdParamsSchema);

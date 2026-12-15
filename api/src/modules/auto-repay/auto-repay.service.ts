@@ -60,6 +60,13 @@ export async function setAutoRepay(user: AuthenticatedUser, loanId: number, enab
   return { enabled, nextAttempt: enabled ? nextAttemptFor(loan, now) : null };
 }
 
+export async function getAutoRepay(user: AuthenticatedUser, loanId: number) {
+  const loan = await openLoanForUser(user, loanId);
+  const setting = await db('auto_repay_settings').where({ loan_id: loanId }).first('enabled');
+  const enabled = Boolean(setting?.enabled);
+  return { enabled, nextAttempt: enabled && loan.status !== 'closed' ? nextAttemptFor(loan, clock.now()) : null };
+}
+
 export async function listAttempts(user: AuthenticatedUser, loanId: number) {
   await openLoanForUser(user, loanId);
   const rows = await db('auto_repay_attempts')
