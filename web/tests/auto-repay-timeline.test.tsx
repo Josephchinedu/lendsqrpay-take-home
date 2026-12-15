@@ -57,12 +57,6 @@ describe('AutoRepayTimeline', () => {
     expect(items[1]).toHaveTextContent('Collected');
   });
 
-  it('marks an attempt that is still running as in progress', async () => {
-    vi.mocked(api.get).mockResolvedValue({ data: [attempt({ result: 'running', amountCollected: 0 })] });
-    renderWithClient(<AutoRepayTimeline loanId={7} />);
-    expect(await screen.findByText('In progress')).toBeInTheDocument();
-  });
-
   it('offers a retry when the attempts cannot be loaded', async () => {
     vi.mocked(api.get)
       .mockRejectedValueOnce(new ApiError(500, 'INTERNAL', 'Boom'))
@@ -78,9 +72,12 @@ describe('AutoRepayTimeline', () => {
 });
 
 describe('attemptsRefetchInterval', () => {
-  it('polls every five seconds only while an attempt is running', () => {
-    expect(attemptsRefetchInterval([attempt({ result: 'running' })])).toBe(5_000);
-    expect(attemptsRefetchInterval([attempt({ result: 'collected' })])).toBe(false);
-    expect(attemptsRefetchInterval(undefined)).toBe(false);
+  it('polls every five seconds around each slot, in Lagos time', () => {
+    expect(attemptsRefetchInterval(new Date('2026-01-10T07:05:00Z'))).toBe(5_000); // 08:05 Lagos
+    expect(attemptsRefetchInterval(new Date('2026-01-10T13:00:00Z'))).toBe(5_000); // 14:00 Lagos
+  });
+
+  it('stops polling between slots', () => {
+    expect(attemptsRefetchInterval(new Date('2026-01-10T10:00:00Z'))).toBe(false); // 11:00 Lagos
   });
 });
