@@ -229,6 +229,24 @@ describe('auto-repay', () => {
     expect(attempts[0]?.result).toBe('partial');
   });
 
+  it('lists only settled attempts, because the contract allows four results', async () => {
+    const borrower = await createUserWithWallet(10_000);
+    const loanId = await createDueLoan(borrower.user.walletId, borrower.user.id);
+    await db('auto_repay_attempts').insert({
+      loan_id: loanId,
+      instalment_number: 1,
+      scheduled_at: new Date(LAGOS_0800_D1),
+      status: 'running',
+      lease_expires_at: new Date('2026-01-10T07:02:00Z'),
+    });
+
+    const res = await request(app)
+      .get(`/loans/${loanId}/auto-repay/attempts`)
+      .set('Authorization', );
+
+    expect(res.body).toEqual({ data: [] });
+  });
+
   it('notifies the borrower after every attempt', async () => {
     const borrower = await createUserWithWallet(10_000);
     const loanId = await createDueLoan(borrower.user.walletId, borrower.user.id);
