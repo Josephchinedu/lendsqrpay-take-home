@@ -20,6 +20,7 @@ function loanRow(): LoanRow {
     interest: terms.interest,
     total_repayable: terms.totalRepayable,
     amount_paid: 0,
+    late_fees_accrued: 0,
     tenure_months: 3,
     status: 'active',
     schedule: JSON.stringify(terms.schedule),

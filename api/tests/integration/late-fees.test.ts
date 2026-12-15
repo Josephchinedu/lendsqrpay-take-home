@@ -24,6 +24,7 @@ async function createOverdueLoan(walletId: number, userId: number) {
     interest: terms.interest,
     total_repayable: terms.totalRepayable,
     tenure_months: 2,
+    late_fees_accrued: 0,
     status: 'overdue',
     schedule: JSON.stringify(terms.schedule),
     next_due_date: terms.schedule[0]?.dueDate,
@@ -86,10 +87,10 @@ describe('late fees end to end', () => {
     const borrower = await createUserWithWallet(0);
     await createOverdueLoan(borrower.user.walletId, borrower.user.id);
 
-    clock.freeze(new Date('2026-01-20T10:00:00Z')); // 9 days after the due date
+    clock.freeze(new Date('2026-01-20T10:00:00Z')); // days 11 to 20 January are 10 overdue days
     await accrueLateFees();
 
-    const loan = await db('loans').first<{ schedule: string }>('schedule');
-    expect(JSON.parse(loan.schedule)[0].lateFee).toBe(9 * 25);
+    const loan = await db('loans').first<{ schedule: { lateFee: number }[] }>('schedule');
+    expect(loan.schedule[0]?.lateFee).toBe(10 * 25);
   });
 });

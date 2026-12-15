@@ -68,6 +68,7 @@ export async function applyForLoan(user: AuthenticatedUser, input: ApplyForLoanI
       tenure_months: input.tenureMonths,
       status: 'active',
       schedule: JSON.stringify(terms.schedule),
+      late_fees_accrued: 0,
       next_due_date: nextDueDate(terms.schedule),
       disbursed_at: disbursedAt,
     });

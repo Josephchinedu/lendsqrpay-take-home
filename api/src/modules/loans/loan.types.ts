@@ -6,9 +6,15 @@ export interface Instalment {
   principal: number;
   interest: number;
   amount: number;
+  /** Cash applied to this instalment, including late fees. */
   amountPaid: number;
   status: InstalmentStatus;
   paidAt: string | null;
+  /** Late fees accrued so far, capped at 20% of amount. */
+  lateFee: number;
+  lateFeePaid: number;
+  /** Last Lagos day that late fees were accrued through. */
+  lateFeeThrough: string | null;
 }
 
 export type LoanStatus = 'active' | 'overdue' | 'closed';
@@ -23,6 +29,7 @@ export interface LoanRow {
   interest: number;
   total_repayable: number;
   amount_paid: number;
+  late_fees_accrued: number;
   tenure_months: number;
   status: LoanStatus;
   schedule: Instalment[] | string;

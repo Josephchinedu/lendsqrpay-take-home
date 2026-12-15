@@ -6,9 +6,9 @@ import { BusinessRuleError, NotFoundError } from '../../lib/errors';
 import { generateReference } from '../../lib/ids';
 import { roundMoney } from '../../lib/money';
 import type { AuthenticatedUser } from '../auth/auth.types';
-import { presentLoanDetail, parseSchedule } from '../loans/loan.presenter';
+import { outstandingOnLoan, parseSchedule, presentLoanDetail, serialiseSchedule } from '../loans/loan.presenter';
 import type { LoanRow } from '../loans/loan.types';
-import { allocateRepayment, nextDueDate } from '../loans/schedule';
+import { allocateRepayment, nextDueDate, outstandingOnSchedule } from '../loans/schedule';
 import type { RepaymentInput } from '../loans/loan.schemas';
 import { insertLedgerEntries } from '../wallets/ledger.repository';
 import { lockWalletById, setWalletBalance, type WalletRow } from '../wallets/wallet.repository';
@@ -25,7 +25,7 @@ export async function settleLoan(
   const paidAt = clock.now();
   const { schedule } = allocateRepayment(parseSchedule(loan.schedule), amount, paidAt);
   const amountPaid = roundMoney(loan.amount_paid + amount);
-  const fullyRepaid = amountPaid >= loan.total_repayable;
+  const fullyRepaid = outstandingOnSchedule(schedule) <= 0;
   const upcoming = nextDueDate(schedule);
   const reference = generateReference('RPY');
 
@@ -50,7 +50,7 @@ export async function settleLoan(
   await trx('loans')
     .where({ id: loan.id })
     .update({
-      schedule: JSON.stringify(schedule),
+      schedule: serialiseSchedule(schedule),
       amount_paid: amountPaid,
       next_due_date: fullyRepaid ? null : upcoming,
       status,
@@ -77,7 +77,7 @@ export async function repayLoan(user: AuthenticatedUser, loanId: number, input: 
       throw new BusinessRuleError('LOAN_CLOSED', 'This loan is already fully repaid');
     }
 
-    const outstanding = roundMoney(loan.total_repayable - loan.amount_paid);
+    const outstanding = outstandingOnLoan(loan);
     if (input.amount > outstanding) {
       throw new BusinessRuleError('OVERPAYMENT', `You only owe NGN ${outstanding.toFixed(2)} on this loan`);
     }

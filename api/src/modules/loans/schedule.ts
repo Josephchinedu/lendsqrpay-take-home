@@ -53,6 +53,9 @@ export function buildRepaymentSchedule({
     amountPaid: 0,
     status: 'pending' as const,
     paidAt: null,
+    lateFee: 0,
+    lateFeePaid: 0,
+    lateFeeThrough: null,
   }));
 }
 
@@ -64,8 +67,26 @@ function splitKobo(totalKobo: number, parts: number): number[] {
   );
 }
 
+/** Schedules saved before late fees existed have no fee fields; treat them as zero. */
+export function withLateFeeDefaults(instalment: Instalment): Instalment {
+  return { ...instalment, lateFee: instalment.lateFee ?? 0, lateFeePaid: instalment.lateFeePaid ?? 0, lateFeeThrough: instalment.lateFeeThrough ?? null };
+}
+
+/** What is still owed on one instalment: its amount, plus late fees, less everything applied. */
+export function remainingOnInstalment(instalment: Instalment): number {
+  return roundMoney(instalment.amount + instalment.lateFee - instalment.amountPaid);
+}
+
+/** Splits what has been applied into late fees, then interest, then principal. */
+export function splitPaid(instalment: Instalment): { lateFeePaid: number; interestPaid: number; principalPaid: number } {
+  const lateFeePaid = instalment.lateFeePaid;
+  const instalmentPaid = roundMoney(instalment.amountPaid - lateFeePaid);
+  const interestPaid = roundMoney(Math.min(instalment.interest, instalmentPaid));
+  return { lateFeePaid, interestPaid, principalPaid: roundMoney(instalmentPaid - interestPaid) };
+}
+
 export function outstandingOnSchedule(schedule: Instalment[]): number {
-  return roundMoney(schedule.reduce((total, instalment) => total + (instalment.amount - instalment.amountPaid), 0));
+  return roundMoney(schedule.reduce((total, instalment) => total + remainingOnInstalment(instalment), 0));
 }
 
 export function allocateRepayment(
@@ -75,17 +96,24 @@ export function allocateRepayment(
 ): { schedule: Instalment[]; allocated: number } {
   let remaining = amount;
   const updated = schedule.map((instalment) => {
-    if (remaining <= 0 || instalment.status === 'paid') {
+    if (remaining <= 0 || remainingOnInstalment(instalment) <= 0) {
       return instalment;
     }
-    const due = roundMoney(instalment.amount - instalment.amountPaid);
-    const applied = Math.min(due, remaining);
-    remaining = roundMoney(remaining - applied);
-    const amountPaid = roundMoney(instalment.amountPaid + applied);
-    const fullyPaid = amountPaid >= instalment.amount;
+    const feeDue = roundMoney(instalment.lateFee - instalment.lateFeePaid);
+    const feeApplied = Math.min(feeDue, remaining);
+    remaining = roundMoney(remaining - feeApplied);
+
+    const instalmentDue = roundMoney(instalment.amount - (instalment.amountPaid - instalment.lateFeePaid));
+    const instalmentApplied = Math.min(instalmentDue, remaining);
+    remaining = roundMoney(remaining - instalmentApplied);
+
+    const amountPaid = roundMoney(instalment.amountPaid + feeApplied + instalmentApplied);
+    const lateFeePaid = roundMoney(instalment.lateFeePaid + feeApplied);
+    const fullyPaid = roundMoney(instalment.amount + instalment.lateFee - amountPaid) <= 0;
     return {
       ...instalment,
       amountPaid,
+      lateFeePaid,
       status: fullyPaid ? ('paid' as const) : ('partially_paid' as const),
       paidAt: fullyPaid ? paidAt.toISOString() : instalment.paidAt,
     };
@@ -95,5 +123,5 @@ export function allocateRepayment(
 }
 
 export function nextDueDate(schedule: Instalment[]): string | null {
-  return schedule.find((instalment) => instalment.status !== 'paid')?.dueDate ?? null;
+  return schedule.find((instalment) => remainingOnInstalment(instalment) > 0)?.dueDate ?? null;
 }

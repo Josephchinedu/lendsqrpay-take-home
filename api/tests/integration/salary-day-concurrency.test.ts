@@ -23,6 +23,7 @@ async function createOverdueLoan(walletId: number, userId: number) {
     interest: terms.interest,
     total_repayable: terms.totalRepayable,
     tenure_months: 3,
+    late_fees_accrued: 0,
     status: 'overdue',
     schedule: JSON.stringify(terms.schedule),
     next_due_date: terms.schedule[0]?.dueDate,

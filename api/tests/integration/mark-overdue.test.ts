@@ -13,6 +13,7 @@ async function createActiveLoan(walletId: number, userId: number, dueDate: strin
     interest: 1_500,
     total_repayable: 11_500,
     tenure_months: 1,
+    late_fees_accrued: 0,
     status: 'active',
     schedule: JSON.stringify([]),
     next_due_date: dueDate,

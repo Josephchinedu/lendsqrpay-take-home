@@ -3,6 +3,7 @@ import { isPastDue } from '../../lib/dates';
 import { logger } from '../../lib/logger';
 import { roundMoney } from '../../lib/money';
 import { parseSchedule } from '../loans/loan.presenter';
+import { remainingOnInstalment } from '../loans/schedule';
 import type { LoanRow } from '../loans/loan.types';
 import { settleLoan } from '../repayments/repayment.service';
 import { insertLedgerEntries } from '../wallets/ledger.repository';
@@ -68,8 +69,8 @@ export async function processFundingEvent(payload: FundingWebhookPayload): Promi
     const funded = await lockWalletById(wallet.id, trx);
     const arrears = roundMoney(
       parseSchedule(overdueLoan.schedule)
-        .filter((instalment) => instalment.status !== 'paid' && isPastDue(instalment.dueDate))
-        .reduce((total, instalment) => total + (instalment.amount - instalment.amountPaid), 0),
+        .filter((instalment) => remainingOnInstalment(instalment) > 0 && isPastDue(instalment.dueDate))
+        .reduce((total, instalment) => total + remainingOnInstalment(instalment), 0),
     );
     const collectable = roundMoney(Math.min(funded?.balance ?? 0, arrears));
     if (!funded || collectable <= 0) {
