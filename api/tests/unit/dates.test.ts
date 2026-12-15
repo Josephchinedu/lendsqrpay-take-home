@@ -11,3 +11,15 @@ describe('date helpers', () => {
     expect(isPastDue('2025-06-10', new Date('2025-06-08T12:00:00Z'))).toBe(false);
   });
 });
+
+describe('Lagos overdue rule (LP-104)', () => {
+  it('is not overdue on the due day in Lagos, even late in the evening', () => {
+    // 23:00 on 2025-06-10 in Lagos (UTC+1)
+    expect(isPastDue('2025-06-10', new Date('2025-06-10T22:00:00Z'))).toBe(false);
+  });
+
+  it('is overdue from the start of the next Lagos day', () => {
+    // 00:30 on 2025-06-11 in Lagos
+    expect(isPastDue('2025-06-10', new Date('2025-06-10T23:30:00Z'))).toBe(true);
+  });
+});
