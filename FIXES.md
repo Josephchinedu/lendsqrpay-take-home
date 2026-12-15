@@ -80,3 +80,13 @@ The migration `20261215100000_harden_idempotency_keys` archives duplicate key ro
 
 ---
 
+## LP-109: signup hangs when Karma is slow, and memory climbs
+
+**Root cause.** The Karma client had no request timeout, so a slow or hung Adjutor call held the signup request for as long as the upstream kept the socket open. The client also kept every lookup in an unbounded `Map` with no expiry, so memory grew with every new identity. That same cache let lending reuse a result older than the one-hour limit in the README.
+
+**Why this fix.** A 3-second timeout puts a ceiling on the wait, so signup answers inside the 5-second rule. When Karma cannot answer, signup and loan applications return `503 KARMA_UNAVAILABLE` and fail closed, because a borrower we cannot screen must not be onboarded or lent to. The cache now expires entries after one hour, measured on the business clock, and holds at most 10,000 entries. The obvious alternative, letting signup skip the check when Karma is down, would onboard identities that were never screened. Moving the cache to Redis would share it across instances, but it would not fix the timeout, and the README rule is about age, not location.
+
+**Corrupted data.** None in the database. The Karma result is not stored with a loan, so loans granted while the cache held an old result cannot be traced from the data alone. Repair: re-run the Karma check for every active and overdue loan's borrower, and send any blacklisted borrower to risk. Going forward, store the `checkedAt` time on each loan so this audit is a query.
+
+---
+

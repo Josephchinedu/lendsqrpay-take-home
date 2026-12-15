@@ -51,3 +51,9 @@ export class TooManyRequestsError extends AppError {
     super(429, 'RATE_LIMITED', 'Too many requests', { retryAfterSeconds });
   }
 }
+
+export class ServiceUnavailableError extends AppError {
+  constructor(code: string, message: string) {
+    super(503, code, message);
+  }
+}
