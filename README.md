@@ -11,7 +11,7 @@ This repository holds the whole product:
 | `tools/adjutor-mock/` | Local stand-in for the Adjutor Karma blacklist API |
 | `infra/` | Local infrastructure config |
 
-Read [DESIGN.md](DESIGN.md) for the late-fee and auto-repay decisions, the deploy order and the load-test result. Read [FIXES.md](FIXES.md) for each fixed ticket and what is still open.
+The design notes, including the rollout order, are in [DESIGN.md](DESIGN.md). Each fixed ticket, with its cause and repair, is in [FIXES.md](FIXES.md).
 
 ## Quick start
 
@@ -52,19 +52,21 @@ npm run dev                   # http://localhost:3000
 
 ## Feature flags
 
-Two features ship switched off. Set the flag on the worker and the API before you expect the feature to run.
+Two features are off by default. Turn them on in the worker and API environments.
 
 | Variable | Default | What it turns on |
 | --- | --- | --- |
-| `LATE_FEES_ENABLED` | `false` | Late-fee accrual in the worker sweep |
+| `LATE_FEES_ENABLED` | `false` | Late-fee accrual. It also needs the rollout step below |
 | `AUTO_REPAY_ENABLED` | `false` | Auto-repay endpoints (404 when off) and the worker's 08:00, 14:00 and 20:00 ticks |
 | `AUTO_REPAY_TICK_INTERVAL_MS` | `60000` | How often the worker checks for due slots |
 
 Run a single job by hand with `npm run job -- accrue-late-fees` or `npm run job -- auto-repay-tick`.
 
+Late fees have one more step. Once no instance of the previous API is serving traffic, run `npm run job -- confirm-old-api-stopped`. Until then, accrual does nothing. The reason is in [DESIGN.md](DESIGN.md#rollout).
+
 ## Database design
 
-The core tables hold users, wallets, the ledger, transfers, loans and repayments. Late fees and auto-repay add the tables on the right.
+The core tables hold users, wallets, the ledger, transfers, loans and repayments. Late fees and auto-repay add the last three relationships in the diagram.
 
 ```mermaid
 erDiagram
@@ -102,7 +104,7 @@ Production holds roughly 50 million ledger rows, so local timings are much small
 
 ## Load test
 
-The 08:00 auto-repay run must handle 20,000 due instalments on a laptop within 15 minutes. The script seeds them and runs the tick:
+The brief asks for 20,000 due instalments to be handled in one 08:00 run within 15 minutes. This script seeds that data and runs the tick:
 
 ```bash
 mysql -u root -p -e "CREATE DATABASE lendsqrpay_loadtest"
@@ -112,7 +114,7 @@ DB_NAME=lendsqrpay_loadtest npm run load:auto-repay                    # one wor
 DB_NAME=lendsqrpay_loadtest LOAD_TEST_WORKERS=2 npm run load:auto-repay  # two workers at once
 ```
 
-The script refuses to run unless the database name ends in `_loadtest`, because it truncates the loan tables. Results on a local MySQL 8.4 setup: the tick took 42.8 seconds with one worker and 30.7 seconds with two. Both collected NGN 99,000,000 across 18,000 loans, with no duplicate attempts. More in [DESIGN.md](DESIGN.md#auto-repay-part-c-exactly-once).
+The script refuses to run unless the database name ends in `_loadtest`, because it truncates the loan tables. On a local MySQL 8.4 setup, the tick took 42.8 seconds with one worker and 30.7 seconds with two. Both runs collected NGN 99,000,000 across 18,000 loans, with no duplicate attempts. Details are in [DESIGN.md](DESIGN.md#auto-repay-part-c).
 
 ## Architecture
 

@@ -1,67 +1,90 @@
-# Design
+# Design notes
 
-Three decisions the business should know about: how late fees are stored, how auto-repay collects exactly once, and the order the deploy has to run in.
+This covers how late fees are stored, how auto-repay avoids double charges, and the order the rollout has to follow.
 
 ## Late fees (Part B)
 
-**Rule.** An unpaid instalment accrues 0.5% of its unpaid principal for every Lagos day after its due date. The fee stops at 20% of the instalment amount. Each day's fee is rounded half up to the kobo.
+The rule: an unpaid instalment accrues 0.5% of its unpaid principal for each Lagos day past its due date. The fee stops at 20% of the instalment amount. Each day's fee is rounded half up to the kobo.
 
-**Options considered.**
+### Options considered
 
-1. Keep everything in the `loans.schedule` JSON. Smallest change, but fees have no place to be audited or summed in SQL.
-2. A normalised `instalments` table with one row per instalment. Clean, but it means moving every reader of the schedule in one release, which is risky with two API versions running during a deploy.
-3. Keep the JSON schedule, add per-instalment fee fields, a `loans.late_fees_accrued` total and a `late_fee_accruals` table with one row per fee day. **Chosen.**
+1. Keep everything in the `loans.schedule` JSON column. This is the smallest change, but fees can't be summed or audited in SQL.
+2. Add a normalised `instalments` table. This is cleaner, but every reader of the schedule would have to change in the same release. That is risky while two API versions are serving traffic.
+3. Keep the JSON schedule, add fee fields to each instalment, keep a running total on the loan, and write one row per fee day to a `late_fee_accruals` table. This is what we built.
 
-**What was given up.** Fees are not queryable by instalment without reading JSON. Fixing that later would mean option 2, which is now safer because the schedule has a single writer.
+Option 3 means fees can't be queried by instalment in SQL without reading the JSON. Option 2 would fix that later, and it's safer then because the schedule has a single writer.
 
-**Allocation.** A repayment clears late fees first, then interest, then principal, oldest instalment first. Fees are not added to the schedule's principal and interest, so the instalment split still adds up to the amount borrowed plus interest.
+### Allocation
 
-**Accrual.** The worker runs accrual in its regular sweep (every 15 minutes by default). Each run adds only the days not yet recorded, using `lateFeeThrough` on the instalment and the unique key `(loan_id, instalment_number, lagos_date)`, so running it many times a day adds nothing extra. It is gated by `LATE_FEES_ENABLED`, which defaults to `false`.
+A repayment clears late fees first, then interest, then principal. It settles the oldest instalment completely before moving to the next. Fees are kept separate from the schedule's principal and interest, so the split still adds up to the amount borrowed plus interest.
 
-**Audit.** Each `late_fee_accruals` row holds the Lagos date, the unpaid principal that day, the fee before the cap and the amount actually applied after the cap. For any instalment, the sum of `applied` equals its `lateFee` on the schedule. The repayments and ledger rows show where the cash went.
+### Accrual
 
-## Auto-repay (Part C): exactly once
+The worker runs accrual in its regular sweep, every 15 minutes by default. Each run adds only the days that aren't recorded yet. It uses `lateFeeThrough` on each instalment and a unique key on `(loan_id, instalment_number, lagos_date)`. Running it many times in a day adds nothing extra.
 
-Every slot is 08:00 Lagos time on a due date, with retries at 14:00 and 20:00 that day, then 08:00 each morning until the loan is clear.
+Accrual is switched off by `LATE_FEES_ENABLED`, which defaults to `false`. It is also held by the rollout gate described below.
 
-- **Claim.** A worker claims a slot by inserting an attempt row with the unique key `(loan_id, instalment_number, scheduled_at)`. A duplicate key means another worker has it, so it moves on. Two workers starting at the same instant cannot both own a slot.
-- **One transaction.** The debit, the loan allocation, the attempt result and the notification commit together. If the process dies after the debit, the whole transaction rolls back, so the money is not taken without a record. The test "charges once when the process dies between the debit and the allocation" covers this.
-- **Recovery.** A claimed attempt holds a two-minute lease. If the worker dies, the next tick reclaims the row once the lease has passed. The reclaim is a conditional update, so only one worker can take it.
-- **Lock order.** Wallet, then loan, then attempt, the same order every money path uses. The amount owed is recalculated under the locks, so a manual repayment that lands first is seen, and the auto-collect takes only what is still due. The test "does not overpay when a manual repayment runs during an attempt" covers this.
-- **Late fees first.** When late fees are on, the fee accrual runs in its own transaction before the attempt takes any lock.
+### Audit
 
-**Load test.** `npm run load:auto-repay` seeds 20,000 loans due on one day and runs the 08:00 tick. Results on the local MySQL 8.4 setup:
+Each `late_fee_accruals` row holds the loan, the instalment number, the Lagos date, the unpaid principal that day, the fee the rule gives before the cap, and the amount actually applied after the cap. For any instalment, the applied amounts add up to its `lateFee` on the schedule. The repayment rows show how each fee was paid.
 
-| Run | Tick time | Collected | Not collected | Attempt rows over 20,000 |
+## Auto-repay (Part C)
+
+Each due date gets collection attempts at 08:00 Lagos time, with retries at 14:00 and 20:00 that day. Later overdue days get one attempt at 08:00. Attempts keep running each morning until the loan is cleared.
+
+### How an attempt is charged once
+
+- **Claim.** A worker claims a slot by inserting an attempt row. The table has a unique key on `(loan_id, instalment_number, scheduled_at)`. A second worker that tries the same slot gets a duplicate-key error and skips it.
+- **One transaction.** The debit, the loan allocation, the attempt result and the notification commit together. If the process dies partway through, everything rolls back and the attempt is retried.
+- **Recovery.** A claimed attempt holds a two-minute lease. If the worker dies, the next tick takes the attempt over after the lease expires. The takeover is a conditional update, so only one worker can win it.
+- **Lock order.** Wallet, then loan, then attempt. Every other money path uses the same order, so manual repayments and auto-repay can't deadlock.
+- **Amount owed.** It is read under the locks. A manual repayment that commits first is seen, so auto-repay only takes what is still owed.
+
+Two tests cover the risky cases: a manual repayment during an attempt, and a crash between the debit and the allocation.
+
+### Load test
+
+`npm run load:auto-repay` seeds 20,000 loans due on the same day, then runs the 08:00 tick.
+
+| Run | Tick time | Collected | Not collected | Duplicate attempts |
 | --- | --- | --- | --- | --- |
 | 1 worker | 42.8 s | NGN 99,000,000 (18,000 loans) | 2,000 | 0 |
 | 2 workers, same instant | 30.7 s | NGN 99,000,000 (18,000 loans) | 2,000 | 0 |
 
-**One thing to change before 40,000 borrowers.** Every worker scans the full list of enabled loans and claims slots one loan at a time. The claims keep the money correct, but the scan and the per-loan round trips are repeated by every worker and grow with the book. Before the book doubles, partition the loans between workers (for example `loan_id % worker_count`) so each worker scans only its share, and index `auto_repay_settings (enabled, loan_id)`.
+These timings come from a local MySQL 8.4 setup, not from the hosted environment.
 
-## Deploy order
+### What to change before 40,000 borrowers
 
-Migrations run while the old API still serves traffic, so each step must be safe on its own.
+Every worker scans the full list of enabled loans and claims slots one loan at a time. The claims keep the money correct, but the scan and the per-loan queries are repeated by every worker, and they grow with the book. Before the book doubles, split the loans between workers, for example by `loan_id % worker_count`, so each worker only scans its share. Add an index on `auto_repay_settings (enabled, loan_id)`.
 
-1. **Expand.** Run `20261215120000_expand_late_fees` (new column with a default, new table) and `20261215140000_create_auto_repay` (new tables). The old API ignores both.
+## Rollout
+
+The brief requires zero downtime. While the new version rolls out, the previous version keeps serving traffic against the migrated database. Each step below has to be safe on its own.
+
+1. **Expand.** Run `20261215120000_expand_late_fees` and `20261215140000_create_auto_repay`, then `20261215150000_create_rollout_state`. The previous API ignores all three.
 2. **Deploy the new API and worker** with `LATE_FEES_ENABLED=false` and `AUTO_REPAY_ENABLED=false`. Nothing changes for borrowers yet.
-3. **Turn on late fees, only after the old API is gone.** Set `LATE_FEES_ENABLED=true` on the worker once no instance of the previous API is serving traffic. The first run catches up every overdue loan, one fee day at a time, from each instalment's due date. The cross-version check below is why this step cannot run during the rollout.
-4. **Turn on auto-repay** with `AUTO_REPAY_ENABLED=true` on the worker and API instances.
-5. **Contract.** After every instance runs the new code, run `20261215130000_contract_late_fees_default`. It drops the column default, so a missing `late_fees_accrued` value fails loudly instead of being quietly set to 0.
+3. **Stop the previous API.** Wait until no instance of it is serving traffic. Then run `npm run job -- confirm-old-api-stopped`. Until that command runs, accrual does nothing, even with the flag on.
+4. **Turn on late fees.** Set `LATE_FEES_ENABLED=true` on the worker. The first run catches up each overdue loan from its due date, one fee day at a time.
+5. **Turn on auto-repay.** Set `AUTO_REPAY_ENABLED=true` on the API and worker instances.
+6. **Contract.** After every instance runs the new code, run `20261215130000_contract_late_fees_default`. This drops the column default, so a missing `late_fees_accrued` value fails loudly instead of quietly becoming 0.
 
-## Cross-version check
+### Our addition, not in the brief
 
-Tested with the starter API (commit `dae7c0d`) and the current API running at the same time against one database, with the expand migrations applied and the contract default still in place.
+Step 3, and the rollout gate behind it, are our suggestion. The brief asks for zero downtime and for a repayment made through either version to show correctly in the other. It does not say how to meet that for late fees.
+
+We checked it. We ran the starter API (commit `dae7c0d`) and the current API at the same time against one migrated database.
 
 | Case | Result |
 | --- | --- |
-| Loan with no late fees: repayment through the old API, read through the new API, and the reverse | Both versions show the same amount paid, outstanding, instalment split and status. |
-| Old-style loan insert (without `late_fees_accrued`) before the contract step | Works, because the column default is 0. |
-| Old-style loan insert after the contract step | Fails with `Field 'late_fees_accrued' doesn't have a default value`. The contract step must wait until no old instance is running. |
-| Loan with late fees, repayment through the old API | **Does not match.** The old API leaves the fee out of its outstanding figure (31,500.00 against the correct 32,165.00). The old allocation applies the repayment to instalment amount and interest, not to the late fee, so the fee stays unpaid on the schedule. |
+| Loan with no late fees: repayment through the old API, read through the new one, and the reverse | Both versions agree on amount paid, outstanding, instalment split and status. |
+| Old-style loan insert before the contract step | Works, because the column default is 0. |
+| Old-style loan insert after the contract step | Fails with `Field 'late_fees_accrued' doesn't have a default value`. This is why step 6 waits for the old API to be gone. |
+| Loan with late fees, repayment through the old API | Does not match. The old API leaves the fee out of its outstanding figure (31,500.00 where the correct figure is 32,165.00). It applies the payment to interest before the fee, so the fee stays unpaid on the schedule. |
 
-So a repayment made through the old version shows correctly in the new version only for loans without late fees. The rollout must therefore keep late fees off while the old version can serve traffic. Step 3 above enforces that.
+So a repayment made through the old version only shows correctly in the new one for loans without late fees. The gate keeps late fees off until the old version can't take any repayments. The gate is enforced in code. Accrual, the manual accrual job and the auto-repay fee step all check it.
+
+The cost is that late fees start later. The alternative is to accept wrong outstanding figures and misplaced payments on late-fee loans during the rollout, then fix them by hand.
 
 ## Hosting
 
-Two API instances and two worker instances behind one database, as the brief asks. Deploying needs accounts and a Render or Vercel project that only the owner can create. Not done yet.
+The brief asks for two API instances and two worker instances. That needs a Render or Vercel project, which only the account owner can create. This isn't done yet.

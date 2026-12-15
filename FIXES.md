@@ -121,57 +121,54 @@ Not on the ticket list. The README says every call to `POST /webhooks/funding` c
 ---
 
 
+
 ---
 
-## Part B: late fees accrue on overdue instalments
+## Part B: late fees on overdue instalments
 
-**What changed.** An overdue instalment now accrues 0.5% of its unpaid principal for each Lagos day past the due date, capped at 20% of the instalment amount. A repayment clears fees first, then interest, then principal. Accrual runs in the worker sweep, behind `LATE_FEES_ENABLED`. Each fee day is recorded in `late_fee_accruals`. See [DESIGN.md](DESIGN.md#late-fees-part-b) for the options considered.
+**What changed.** An overdue instalment accrues 0.5% of its unpaid principal for each Lagos day past the due date, capped at 20% of the instalment amount. A repayment clears late fees first, then interest, then principal. Accrual runs in the worker sweep, and only when `LATE_FEES_ENABLED` is on and the rollout gate is open. Each fee day is recorded in `late_fee_accruals`. The reasoning is in [DESIGN.md](DESIGN.md#late-fees-part-b).
 
-**Why.** Late fees were not charged at all, so overdue loans cost the business the same as on-time loans. The fee lives in the schedule and in a total on the loan, so the existing schedule readers and the mobile contract keep working.
+**Why.** Overdue loans were not charged anything extra, so late payment cost the borrower nothing.
 
-**Rollout caveats.**
-- Turning `LATE_FEES_ENABLED` on backfills fees from each instalment's due date. The first run on a book with many overdue loans writes one row per fee day, so run it off-peak and watch the worker logs.
-- Fee amounts are a product and legal decision. The 0.5% and 20% figures come from the brief; confirm them with finance before the flag goes on.
+**Rollout.** Turning the flag on backfills fees from each instalment's due date. The first run on a book with many overdue loans writes one row per fee day, so run it off-peak and watch the worker logs. The 0.5% and 20% figures come from the brief. Finance should still confirm them before the flag goes on.
 
-**Repair.** None needed for existing data: no fee existed before this change, so there is nothing to reverse. Borrowers already overdue will see a backfilled fee after the first accrual run, which support should expect.
+**Repair.** None needed. No fee existed before this change, so there is nothing to reverse. Borrowers who are already overdue will see a fee after the first accrual run. Support should expect questions about that.
 
 ---
 
 ## Part C: auto-repay, behind `AUTO_REPAY_ENABLED`
 
-**What changed.** Borrowers can switch auto-repay on per loan. The worker collects each due instalment at 08:00 Lagos time, retries at 14:00 and 20:00 on the due date, then at 08:00 each morning until the loan is cleared. Each attempt is recorded and the borrower gets a notification. New endpoints: `GET` and `PUT /loans/:id/auto-repay`, `GET /loans/:id/auto-repay/attempts`, `GET /notifications`. The loan screen has the toggle, a confirmation step and an attempt timeline. See [DESIGN.md](DESIGN.md#auto-repay-part-c-exactly-once) for how each attempt is kept to one charge.
+**What changed.** Borrowers can turn auto-repay on for each loan. The worker collects each due instalment at 08:00 Lagos time. It retries at 14:00 and 20:00 that day, then at 08:00 each morning until the loan is cleared. Each attempt is recorded and the borrower gets a notification. New endpoints: `GET` and `PUT /loans/:id/auto-repay`, `GET /loans/:id/auto-repay/attempts`, and `GET /notifications`. The loan page has the switch, a confirmation step and an attempt timeline. The reasoning is in [DESIGN.md](DESIGN.md#auto-repay-part-c).
 
-**Why.** Borrowers forget due dates, and manual repayment left overdue loans open for longer than needed.
+**Why.** Borrowers miss due dates even when the money is in their wallet.
 
-**Tests.** Two workers on one slot, a manual repayment during an attempt, a crash between the debit and the allocation, a run across midnight in Lagos, turning the feature off during an attempt, and the notification. All pass.
+**Tests.** Two workers on one slot, a manual repayment during an attempt, a crash between the debit and the allocation, a run across midnight in Lagos, turning the feature off during an attempt, and the notification. All of them pass.
 
-**Load test.** 20,000 instalments due on one day ran in 42.8 seconds with one worker and 30.7 seconds with two, with no duplicate charges. Full table in DESIGN.md.
+**Load test.** 20,000 instalments due on one day ran in 42.8 seconds with one worker and 30.7 seconds with two. There were no duplicate charges. The full table is in DESIGN.md.
 
-**Rollout caveats.**
-- Turning auto-repay on for a loan that is already overdue runs every missed 08:00 slot at the next tick. The first slot collects what is due and the rest record `already_paid`. This is intended, but the timeline will show a burst of rows for that loan.
-- The attempt list holds settled attempts only, because the brief fixes `result` to `collected`, `partial`, `nothing_collected` or `failed`. An attempt still running is not shown. The timeline polls every five seconds from two minutes before each slot until ten minutes after it, so the settled attempt appears without a reload.
-- Auto-repay debits wallets on its own once it is on. The confirmation step shows the next date, time and amount when the borrower turns it on. Product should confirm that this, and the notification after each attempt, is enough notice.
+**Rollout notes.**
+- The attempt list only shows settled attempts. The brief fixes `result` to four values, so an attempt still running is not listed. The timeline polls every five seconds from two minutes before each slot until ten minutes after it, and the settled attempt appears without a reload.
+- Turning auto-repay on for a loan that is already overdue runs every missed 08:00 slot at the next tick. The first slot collects what is due and the rest record `already_paid`. The timeline will show a burst of rows for that loan.
+- Once it is on, auto-repay debits wallets without asking again. The confirmation step shows the next date, time and amount when the borrower turns it on. Product should confirm that this and the notification after each attempt are enough notice.
 
-**Repair.** None needed; the feature is off until the flag is set.
+**Repair.** None needed. The feature stays off until the flag is set.
 
 ---
 
 ## Cross-version check: old API and new API on one database
 
-**Result.** Repayments made through either version show correctly in the other for loans without late fees. For loans with late fees, the old API's repayments are wrong: it leaves the fee out of outstanding and applies the payment to interest and principal before the fee. The full table is in DESIGN.md.
+We ran the starter API and the current API against the same migrated database. Repayments made through either version show correctly in the other for loans without late fees. For loans with late fees, the old API gets the figures wrong: it leaves the fee out of outstanding, and it applies payments to interest before the fee. Full results are in DESIGN.md.
 
-**What this means for the rollout.** Late fees must stay off until no instance of the previous API is serving traffic. The deploy order in DESIGN.md now says so. The contract migration must also wait for that point, since an old-style loan insert fails once the column default is dropped.
-
-**Not fixed.** The old API's code cannot be changed as part of this rollout. The only protection is the deploy order.
+Late fees therefore stay locked until no instance of the old API is serving. The lock is `npm run job -- confirm-old-api-stopped`. The contract migration also has to wait, because an old-style loan insert fails once the column default is dropped. The old API's code is not changed as part of this rollout.
 
 ---
 
-## Not fixed, and what to check next
+## Open items
 
-- **LP-108 (double open loans).** The repair for the four borrowers with two open loans needs a finance and risk decision: which loan stays open, and what happens to the second loan's disbursed money. The SQL in `sql/lp-108-double-open-loans.sql` lists them; nothing was changed in the data.
-- **LP-102 (double debits).** The twelve duplicate transfers total NGN 1,126,200.00 including fees. Refunds are a finance decision. The data is listed in `sql/lp-102-duplicate-transfers.sql`.
-- **LP-101 (wallet drift).** The nine affected wallets were not corrected. Correcting them would move money and needs finance sign-off first.
-- **Auto-repay replay.** See the rollout caveat above. A follow-up could cap how many missed slots a loan replays at once.
-- **Worker partitioning.** The auto-repay tick scans every enabled loan on every worker. See the "one thing to change" note in DESIGN.md before growing the book.
-- **Notifications UI.** The `/notifications` endpoint exists, but the web app does not show a notification list yet.
-- **Late-fee and auto-repay numbers** are only checked against the local seed and the load test, not against production-sized data.
+- **LP-108 (double open loans).** The four borrowers with two open loans need a finance and risk decision: which loan stays open, and what happens to the money disbursed on the second. The list is in `sql/lp-108-double-open-loans.sql`. Nothing in the data has been changed.
+- **LP-102 (double debits).** The twelve duplicate transfers total NGN 1,126,200.00 including fees. Refunds are a finance decision. The list is in `sql/lp-102-duplicate-transfers.sql`.
+- **LP-101 (wallet drift).** The nine affected wallets have not been corrected. A correction moves money, so finance has to sign off first.
+- **Auto-repay replay.** See the rollout note above. A later change could cap how many missed slots a loan replays at once.
+- **Worker partitioning.** Every worker scans every enabled loan on each tick. See the note in DESIGN.md before the book grows.
+- **Notifications UI.** The `/notifications` endpoint works, but the web app does not show a list yet.
+- **Late fees and auto-repay numbers** have only been checked against the local seed and the load test, not against production-sized data.
