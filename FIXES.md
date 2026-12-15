@@ -90,3 +90,11 @@ The migration `20261215100000_harden_idempotency_keys` archives duplicate key ro
 
 ---
 
+## Found while working: funding webhook accepted unsigned events
+
+Not on the ticket list. The README says every call to `POST /webhooks/funding` carries `X-Provider-Signature: sha512=<hex>`, an HMAC-SHA512 of the raw body. The route never checked it, so anyone who could reach the endpoint could credit any account number. Fixed: the raw body is kept when JSON is parsed, and the signature is compared in constant time. Missing or wrong signatures get `401`, and the secret must be set or every call is refused.
+
+**Corrupted data.** Check the payment provider's dashboard and our `funding_events` table for credits with no matching provider reference. Any credit that does not match a provider payment should be reversed. Also rotate `PROVIDER_WEBHOOK_SECRET` if anyone outside the team could have seen the endpoint.
+
+---
+

@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import request from 'supertest';
 import { createApp } from '../../src/app';
 import { db } from '../../src/db/knex';
@@ -38,19 +39,24 @@ describe('salary-day funding and manual repayment together', () => {
     const borrower = await createUserWithWallet(10_000);
     const loanId = await createOverdueLoan(borrower.user.walletId, borrower.user.id);
 
-    const fund = (index: number) =>
-      request(app)
+    const fund = (index: number) => {
+      const body = JSON.stringify({
+        event: 'collection.successful',
+        data: {
+          reference: `SAL-${index.toString().padStart(6, '0')}`,
+          accountNumber: borrower.accountNumber,
+          amount: 1_000,
+          currency: 'NGN',
+          paidAt: new Date().toISOString(),
+        },
+      });
+      const signature = createHmac('sha512', process.env.PROVIDER_WEBHOOK_SECRET ?? '').update(body).digest('hex');
+      return request(app)
         .post('/webhooks/funding')
-        .send({
-          event: 'collection.successful',
-          data: {
-            reference: `SAL-${index.toString().padStart(6, '0')}`,
-            accountNumber: borrower.accountNumber,
-            amount: 1_000,
-            currency: 'NGN',
-            paidAt: new Date().toISOString(),
-          },
-        });
+        .set('Content-Type', 'application/json')
+        .set('X-Provider-Signature', `sha512=${signature}`)
+        .send(body);
+    };
     const repay = () =>
       request(app)
         .post(`/loans/${loanId}/repayments`)

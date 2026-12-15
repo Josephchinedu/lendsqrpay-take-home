@@ -4,6 +4,7 @@ declare global {
   namespace Express {
     interface Request {
       id: string;
+      rawBody?: string;
       user?: AuthenticatedUser;
       validated?: Partial<Record<'body' | 'query' | 'params', unknown>>;
     }
