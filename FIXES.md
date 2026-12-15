@@ -156,6 +156,16 @@ Not on the ticket list. The README says every call to `POST /webhooks/funding` c
 
 ---
 
+## Cross-version check: old API and new API on one database
+
+**Result.** Repayments made through either version show correctly in the other for loans without late fees. For loans with late fees, the old API's repayments are wrong: it leaves the fee out of outstanding and applies the payment to interest and principal before the fee. The full table is in DESIGN.md.
+
+**What this means for the rollout.** Late fees must stay off until no instance of the previous API is serving traffic. The deploy order in DESIGN.md now says so. The contract migration must also wait for that point, since an old-style loan insert fails once the column default is dropped.
+
+**Not fixed.** The old API's code cannot be changed as part of this rollout. The only protection is the deploy order.
+
+---
+
 ## Not fixed, and what to check next
 
 - **LP-108 (double open loans).** The repair for the four borrowers with two open loans needs a finance and risk decision: which loan stays open, and what happens to the second loan's disbursed money. The SQL in `sql/lp-108-double-open-loans.sql` lists them; nothing was changed in the data.

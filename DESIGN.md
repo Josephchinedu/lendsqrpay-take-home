@@ -45,9 +45,22 @@ Migrations run while the old API still serves traffic, so each step must be safe
 
 1. **Expand.** Run `20261215120000_expand_late_fees` (new column with a default, new table) and `20261215140000_create_auto_repay` (new tables). The old API ignores both.
 2. **Deploy the new API and worker** with `LATE_FEES_ENABLED=false` and `AUTO_REPAY_ENABLED=false`. Nothing changes for borrowers yet.
-3. **Turn on late fees.** Set `LATE_FEES_ENABLED=true` on the worker. The first run catches up every overdue loan, one fee day at a time, from each instalment's due date.
+3. **Turn on late fees, only after the old API is gone.** Set `LATE_FEES_ENABLED=true` on the worker once no instance of the previous API is serving traffic. The first run catches up every overdue loan, one fee day at a time, from each instalment's due date. The cross-version check below is why this step cannot run during the rollout.
 4. **Turn on auto-repay** with `AUTO_REPAY_ENABLED=true` on the worker and API instances.
 5. **Contract.** After every instance runs the new code, run `20261215130000_contract_late_fees_default`. It drops the column default, so a missing `late_fees_accrued` value fails loudly instead of being quietly set to 0.
+
+## Cross-version check
+
+Tested with the starter API (commit `dae7c0d`) and the current API running at the same time against one database, with the expand migrations applied and the contract default still in place.
+
+| Case | Result |
+| --- | --- |
+| Loan with no late fees: repayment through the old API, read through the new API, and the reverse | Both versions show the same amount paid, outstanding, instalment split and status. |
+| Old-style loan insert (without `late_fees_accrued`) before the contract step | Works, because the column default is 0. |
+| Old-style loan insert after the contract step | Fails with `Field 'late_fees_accrued' doesn't have a default value`. The contract step must wait until no old instance is running. |
+| Loan with late fees, repayment through the old API | **Does not match.** The old API leaves the fee out of its outstanding figure (31,500.00 against the correct 32,165.00). The old allocation applies the repayment to instalment amount and interest, not to the late fee, so the fee stays unpaid on the schedule. |
+
+So a repayment made through the old version shows correctly in the new version only for loans without late fees. The rollout must therefore keep late fees off while the old version can serve traffic. Step 3 above enforces that.
 
 ## Hosting
 
