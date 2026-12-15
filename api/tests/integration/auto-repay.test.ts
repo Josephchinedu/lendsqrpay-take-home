@@ -81,6 +81,22 @@ describe('auto-repay', () => {
     });
   });
 
+  it('reads back the saved setting so the loan screen can show it', async () => {
+    const borrower = await createUserWithWallet(10_000);
+    const loanId = await createDueLoan(borrower.user.walletId, borrower.user.id);
+    clock.freeze(new Date('2026-01-09T12:00:00Z'));
+    const read = () =>
+      request(app).get(`/loans/${loanId}/auto-repay`).set('Authorization', `Bearer ${borrower.token}`);
+
+    expect((await read()).body).toEqual({ data: { enabled: false, nextAttempt: null } });
+
+    await toggle(borrower.token, loanId, true);
+
+    expect((await read()).body).toEqual({
+      data: { enabled: true, nextAttempt: { at: LAGOS_0800_D1, amount: 5_500 } },
+    });
+  });
+
   it('collects the instalment on the due date and lists the attempt newest first', async () => {
     const borrower = await createUserWithWallet(10_000);
     const loanId = await createDueLoan(borrower.user.walletId, borrower.user.id);
