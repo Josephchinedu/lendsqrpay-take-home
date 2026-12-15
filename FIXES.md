@@ -54,7 +54,7 @@ The migration `20261215100000_harden_idempotency_keys` archives duplicate key ro
 
 **Root cause.** Two money paths took the same two locks in opposite order. A funding webhook from a salary credit locked the wallet, then the overdue loan. A manual repayment locked the loan, then the wallet. When both ran on the same borrower in the morning, MySQL picked one as a deadlock victim and the API answered 500 (`ER_LOCK_DEADLOCK`). A retry usually worked because the other transaction had finished.
 
-**Why this fix.** Every money path now locks the wallet first, then the loan. This removes the cycle instead of retrying around it. The obvious alternative, retrying on deadlock, hides the problem and still returns errors when retries run out. Retrying can stay as a second layer later, but it should not be the fix.
+**Why this fix.** Every money path now locks the wallet first, then the loan. Transfers had the same problem between two wallets (A to B against B to A), so they lock both wallets in id order. This removes the cycle instead of retrying around it. The obvious alternative, retrying on deadlock, hides the problem and still returns errors when retries run out. Retrying can stay as a second layer later, but it should not be the fix.
 
 **Corrupted data.** None. The failed transactions rolled back in full, so no balance or ledger row was half written. Repair: none needed. Ops can count `ER_LOCK_DEADLOCK` in the database logs to confirm the rate went down after the deploy.
 

@@ -35,6 +35,13 @@ export async function createTransfer(
   const narration = input.narration || null;
 
   return db.transaction(async (trx) => {
+    // Lock both wallets in id order, so opposite transfers cannot deadlock.
+    const target = await findWalletByAccountNumber(input.accountNumber, trx);
+    const lockOrder = [user.walletId, target?.id ?? user.walletId].sort((x, y) => x - y);
+    for (const walletId of lockOrder) {
+      await lockWalletById(walletId, trx);
+    }
+
     const sender = await lockWalletById(user.walletId, trx);
     if (!sender) {
       throw new NotFoundError('Wallet');
@@ -43,7 +50,7 @@ export async function createTransfer(
       throw new BusinessRuleError('WALLET_FROZEN', 'Your wallet is not active');
     }
 
-    const receiver = await findWalletByAccountNumber(input.accountNumber, trx);
+    const receiver = target ? await lockWalletById(target.id, trx) : undefined;
     if (!receiver || receiver.status !== 'active') {
       throw new NotFoundError('Recipient account');
     }
