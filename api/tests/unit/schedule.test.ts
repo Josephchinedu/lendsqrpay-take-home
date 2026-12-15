@@ -50,3 +50,33 @@ describe('allocateRepayment', () => {
     expect(nextDueDate(result.schedule)).toBe('2025-05-10');
   });
 });
+
+describe('schedule totals (LP-103)', () => {
+  it('adds up to the loan totals when the amount does not divide evenly', () => {
+    const terms = buildLoanTerms({
+      principal: 100_000,
+      tenureMonths: 3,
+      monthlyInterestRate: 0.05,
+      startDate: new Date('2025-03-10T09:00:00.000Z'),
+    });
+    const sum = (key: 'amount' | 'principal' | 'interest') =>
+      Math.round(terms.schedule.reduce((total, instalment) => total + instalment[key], 0) * 100) / 100;
+
+    expect(terms.totalRepayable).toBe(115_000);
+    expect(sum('amount')).toBe(terms.totalRepayable);
+    expect(sum('principal')).toBe(terms.principal);
+    expect(sum('interest')).toBe(terms.interest);
+  });
+
+  it('keeps each instalment equal to its principal plus interest', () => {
+    const terms = buildLoanTerms({
+      principal: 99_999.99,
+      tenureMonths: 6,
+      monthlyInterestRate: 0.05,
+      startDate: new Date('2025-03-10T09:00:00.000Z'),
+    });
+    for (const instalment of terms.schedule) {
+      expect(Math.round((instalment.principal + instalment.interest) * 100) / 100).toBe(instalment.amount);
+    }
+  });
+});
