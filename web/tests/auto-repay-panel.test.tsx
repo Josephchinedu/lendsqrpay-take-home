@@ -35,7 +35,7 @@ describe('AutoRepayPanel', () => {
   });
 
   it('shows the next attempt and asks before turning auto-repay on', async () => {
-    serverSetting({ enabled: false, nextAttempt: null });
+    serverSetting({ enabled: false, nextAttempt: NEXT_ATTEMPT });
     vi.mocked(api.put).mockResolvedValue({ data: { enabled: true, nextAttempt: NEXT_ATTEMPT } });
     renderWithClient(<AutoRepayPanel loanId={7} />);
 

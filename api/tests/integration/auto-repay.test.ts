@@ -88,7 +88,10 @@ describe('auto-repay', () => {
     const read = () =>
       request(app).get(`/loans/${loanId}/auto-repay`).set('Authorization', `Bearer ${borrower.token}`);
 
-    expect((await read()).body).toEqual({ data: { enabled: false, nextAttempt: null } });
+    // Off, but the next attempt is still shown so the borrower sees what turning it on would do.
+    expect((await read()).body).toEqual({
+      data: { enabled: false, nextAttempt: { at: LAGOS_0800_D1, amount: 5_500 } },
+    });
 
     await toggle(borrower.token, loanId, true);
 

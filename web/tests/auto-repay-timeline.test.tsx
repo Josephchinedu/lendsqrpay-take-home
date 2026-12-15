@@ -32,7 +32,7 @@ describe('AutoRepayTimeline', () => {
   it('shows a loading state while attempts load', () => {
     vi.mocked(api.get).mockReturnValue(new Promise(() => {}));
     renderWithClient(<AutoRepayTimeline loanId={7} />);
-    expect(screen.getByRole('status')).toHaveTextContent(/loading/i);
+    expect(screen.getByText('Loading attempts')).toBeInTheDocument();
   });
 
   it('says so when no attempt has run yet', async () => {
