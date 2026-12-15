@@ -62,6 +62,13 @@ export async function settleLoan(
 
 export async function repayLoan(user: AuthenticatedUser, loanId: number, input: RepaymentInput) {
   return db.transaction(async (trx) => {
+    // Lock order for every money path: wallet first, then loan. Locking the loan first deadlocks with funding.
+    const owned = await trx<LoanRow>('loans').where({ id: loanId, user_id: user.id }).first('wallet_id');
+    if (!owned) {
+      throw new NotFoundError('Loan');
+    }
+    await lockWalletById(owned.wallet_id, trx);
+
     const loan = await trx<LoanRow>('loans').where({ id: loanId, user_id: user.id }).forUpdate().first();
     if (!loan) {
       throw new NotFoundError('Loan');

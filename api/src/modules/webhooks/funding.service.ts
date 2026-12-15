@@ -23,6 +23,9 @@ export async function processFundingEvent(payload: FundingWebhookPayload): Promi
       return 'unknown_account';
     }
 
+    // Lock order for every money path: wallet first, then loans.
+    await lockWalletById(wallet.id, trx);
+
     const inserted = await trx('funding_events')
       .insert({
         provider: PROVIDER,
