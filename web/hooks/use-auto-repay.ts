@@ -4,11 +4,34 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, api } from '@/lib/api-client';
 import type { AutoRepayAttempt, AutoRepaySetting } from '@/lib/types';
 
-const POLL_WHILE_RUNNING_MS = 5_000;
+const POLL_MS = 5_000;
+/** Auto-repay slots in Lagos time: 08:00, 14:00 and 20:00, as minutes from midnight. */
+const SLOT_MINUTES = [8 * 60, 14 * 60, 20 * 60];
+const POLL_FROM_MINUTES_BEFORE = 2;
+const POLL_UNTIL_MINUTES_AFTER = 10;
 
-/** Polls every few seconds while an attempt is still running; otherwise stops. */
-export function attemptsRefetchInterval(attempts: AutoRepayAttempt[] | undefined): number | false {
-  return attempts?.some((attempt) => attempt.result === 'running') ? POLL_WHILE_RUNNING_MS : false;
+function lagosMinuteOfDay(now: Date): number {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'Africa/Lagos',
+  }).formatToParts(now);
+  const hour = Number(parts.find((part) => part.type === 'hour')?.value);
+  const minute = Number(parts.find((part) => part.type === 'minute')?.value);
+  return hour * 60 + minute;
+}
+
+/**
+ * Attempts settle at the worker tick just after a slot, so the timeline polls from shortly before each slot
+ * until shortly after it. Between slots nothing changes, so it does not poll.
+ */
+export function attemptsRefetchInterval(now: Date): number | false {
+  const minute = lagosMinuteOfDay(now);
+  const nearSlot = SLOT_MINUTES.some(
+    (slot) => minute >= slot - POLL_FROM_MINUTES_BEFORE && minute <= slot + POLL_UNTIL_MINUTES_AFTER,
+  );
+  return nearSlot ? POLL_MS : false;
 }
 
 /** The feature is off on the server when this returns 404; the panel then hides itself. */
@@ -25,7 +48,7 @@ export function useAutoRepayAttempts(loanId: number) {
     queryKey: ['auto-repay', loanId, 'attempts'],
     queryFn: async ({ signal }) =>
       (await api.get<{ data: AutoRepayAttempt[] }>(`/loans/${loanId}/auto-repay/attempts`, { signal })).data,
-    refetchInterval: (query) => attemptsRefetchInterval(query.state.data),
+    refetchInterval: () => attemptsRefetchInterval(new Date()),
   });
 }
 

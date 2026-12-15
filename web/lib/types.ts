@@ -78,7 +78,7 @@ export interface AutoRepaySetting {
   nextAttempt: AutoRepayNextAttempt | null;
 }
 
-export type AutoRepayResult = 'collected' | 'partial' | 'nothing_collected' | 'failed' | 'running';
+export type AutoRepayResult = 'collected' | 'partial' | 'nothing_collected' | 'failed';
 
 export interface AutoRepayAttempt {
   id: number;

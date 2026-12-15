@@ -2,18 +2,16 @@
 
 import { Badge } from '@/components/atoms/badge';
 import { Skeleton } from '@/components/atoms/skeleton';
-import { Spinner } from '@/components/atoms/spinner';
 import { ErrorState } from '@/components/molecules/error-state';
 import { useAutoRepayAttempts } from '@/hooks/use-auto-repay';
 import { formatLagosDateTime, formatNaira } from '@/lib/format';
 import type { AutoRepayAttempt, AutoRepayResult } from '@/lib/types';
 
-const resultLabel: Record<AutoRepayResult, { label: string; variant: 'success' | 'warning' | 'destructive' | 'secondary' }> = {
+const resultLabel: Record<AutoRepayResult, { label: string; variant: 'success' | 'warning' | 'destructive' }> = {
   collected: { label: 'Collected', variant: 'success' },
   partial: { label: 'Partial', variant: 'warning' },
   nothing_collected: { label: 'Not collected', variant: 'destructive' },
   failed: { label: 'Failed', variant: 'destructive' },
-  running: { label: 'In progress', variant: 'secondary' },
 };
 
 function AttemptRow({ attempt }: { attempt: AutoRepayAttempt }) {
@@ -23,15 +21,10 @@ function AttemptRow({ attempt }: { attempt: AutoRepayAttempt }) {
       <div className="grid gap-0.5">
         <p className="text-sm font-medium">{formatLagosDateTime(attempt.scheduledAt)}</p>
         <p className="text-[13px] text-muted-foreground">
-          {attempt.result === 'running'
-            ? 'Collecting now'
-            : `Collected ${formatNaira(attempt.amountCollected)} of ${formatNaira(attempt.amountAttempted)}`}
+          Collected {formatNaira(attempt.amountCollected)} of {formatNaira(attempt.amountAttempted)}
         </p>
       </div>
-      <Badge variant={variant}>
-        {attempt.result === 'running' ? <Spinner aria-hidden /> : null}
-        {label}
-      </Badge>
+      <Badge variant={variant}>{label}</Badge>
     </li>
   );
 }
