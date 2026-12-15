@@ -26,7 +26,7 @@ export interface TransferReceipt {
 }
 
 export async function createTransfer(user: AuthenticatedUser, input: CreateTransferInput): Promise<TransferReceipt> {
-  const fee = calculateTransferFee(input.amount);
+  const fee = roundMoney(calculateTransferFee(input.amount));
   const narration = input.narration || null;
 
   return db.transaction(async (trx) => {
@@ -54,7 +54,7 @@ export async function createTransfer(user: AuthenticatedUser, input: CreateTrans
     const reference = generateReference('TRF');
     const balanceAfter = sender.balance - totalDebit;
 
-    await creditWallet(receiver.id, input.amount);
+    await creditWallet(receiver.id, input.amount, trx);
     await setWalletBalance(sender.id, balanceAfter, trx);
 
     await insertLedgerEntries(
@@ -71,7 +71,7 @@ export async function createTransfer(user: AuthenticatedUser, input: CreateTrans
         {
           wallet_id: sender.id,
           direction: 'debit',
-          amount: roundMoney(fee),
+          amount: fee,
           category: 'transfer_fee',
           reference,
           counterparty_wallet_id: null,
@@ -95,7 +95,7 @@ export async function createTransfer(user: AuthenticatedUser, input: CreateTrans
       sender_wallet_id: sender.id,
       receiver_wallet_id: receiver.id,
       amount: input.amount,
-      fee: roundMoney(fee),
+      fee,
       narration,
       status: 'completed',
     });
@@ -103,7 +103,7 @@ export async function createTransfer(user: AuthenticatedUser, input: CreateTrans
     return {
       reference,
       amount: input.amount,
-      fee: roundMoney(fee),
+      fee,
       totalDebited: roundMoney(totalDebit),
       recipient: { accountNumber: receiver.account_number },
       narration,
