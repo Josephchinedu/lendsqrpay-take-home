@@ -242,7 +242,7 @@ describe('auto-repay', () => {
 
     const res = await request(app)
       .get(`/loans/${loanId}/auto-repay/attempts`)
-      .set('Authorization', );
+      .set('Authorization', `Bearer ${borrower.token}`);
 
     expect(res.body).toEqual({ data: [] });
   });
