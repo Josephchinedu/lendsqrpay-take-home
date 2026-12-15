@@ -21,12 +21,11 @@ export async function getWalletSummary(user: AuthenticatedUser) {
 }
 
 export async function getWalletTransactions(user: AuthenticatedUser, query: TransactionsQuery) {
-  const walletId = query.walletId ?? user.walletId;
   const { rows, total } = await listLedgerEntries({
-    walletId,
+    walletId: user.walletId,
     page: query.page,
     limit: query.limit,
-    sort: query.sort.toUpperCase(),
+    sort: query.sort,
   });
 
   const items = [];
