@@ -11,6 +11,8 @@ This repository holds the whole product:
 | `tools/adjutor-mock/` | Local stand-in for the Adjutor Karma blacklist API |
 | `infra/` | Local infrastructure config |
 
+Read [DESIGN.md](DESIGN.md) for the late-fee and auto-repay decisions, the deploy order and the load-test result. Read [FIXES.md](FIXES.md) for each fixed ticket and what is still open.
+
 ## Quick start
 
 You need Docker with Compose v2.
@@ -48,6 +50,38 @@ npm ci
 npm run dev                   # http://localhost:3000
 ```
 
+## Feature flags
+
+Two features ship switched off. Set the flag on the worker and the API before you expect the feature to run.
+
+| Variable | Default | What it turns on |
+| --- | --- | --- |
+| `LATE_FEES_ENABLED` | `false` | Late-fee accrual in the worker sweep |
+| `AUTO_REPAY_ENABLED` | `false` | Auto-repay endpoints (404 when off) and the worker's 08:00, 14:00 and 20:00 ticks |
+| `AUTO_REPAY_TICK_INTERVAL_MS` | `60000` | How often the worker checks for due slots |
+
+Run a single job by hand with `npm run job -- accrue-late-fees` or `npm run job -- auto-repay-tick`.
+
+## Database design
+
+The core tables hold users, wallets, the ledger, transfers, loans and repayments. Late fees and auto-repay add the tables on the right.
+
+```mermaid
+erDiagram
+    users ||--o| wallets : "owns"
+    users ||--o{ loans : "borrows"
+    users ||--o{ notifications : "receives"
+    wallets ||--o{ ledger_entries : "records"
+    wallets ||--o{ loans : "receives disbursement"
+    wallets ||--o{ transfers : "sends or receives"
+    loans ||--o{ repayments : "is repaid by"
+    loans ||--o{ late_fee_accruals : "accrues"
+    loans ||--o| auto_repay_settings : "has"
+    loans ||--o{ auto_repay_attempts : "is collected by"
+```
+
+Money is `DECIMAL(18,2)`. A loan's schedule is a JSON column (`loans.schedule`) with one entry per instalment, and `late_fees_accrued` on the loan holds the running fee total. `auto_repay_attempts` has a unique key on `(loan_id, instalment_number, scheduled_at)`, which is what stops a slot from being charged twice.
+
 ## Tests
 
 ```bash
@@ -65,6 +99,20 @@ The seed script (`api/src/db/seeds`) builds a deterministic snapshot shaped like
 - about 6,900 loans: 3,000 overdue, 2,400 active, 1,500 closed
 
 Production holds roughly 50 million ledger rows, so local timings are much smaller than what borrowers see. Use `EXPLAIN` and query counts as well as wall-clock time when you look at performance.
+
+## Load test
+
+The 08:00 auto-repay run must handle 20,000 due instalments on a laptop within 15 minutes. The script seeds them and runs the tick:
+
+```bash
+mysql -u root -p -e "CREATE DATABASE lendsqrpay_loadtest"
+cd api
+DB_NAME=lendsqrpay_loadtest npm run migrate
+DB_NAME=lendsqrpay_loadtest npm run load:auto-repay                    # one worker
+DB_NAME=lendsqrpay_loadtest LOAD_TEST_WORKERS=2 npm run load:auto-repay  # two workers at once
+```
+
+The script refuses to run unless the database name ends in `_loadtest`, because it truncates the loan tables. Results on a local MySQL 8.4 setup: the tick took 42.8 seconds with one worker and 30.7 seconds with two. Both collected NGN 99,000,000 across 18,000 loans, with no duplicate attempts. More in [DESIGN.md](DESIGN.md#auto-repay-part-c-exactly-once).
 
 ## Architecture
 
@@ -86,8 +134,10 @@ api/src
     ├── wallets/            Wallet summary, ledger, transaction history
     ├── transfers/          Wallet to wallet transfers and fees
     ├── idempotency/        Stored responses for retried requests
-    ├── loans/              Applications, schedules, loan views
-    ├── repayments/         Manual repayments
+    ├── loans/              Applications, schedules, late fees, loan views
+    ├── repayments/         Manual repayments and the shared settlement step
+    ├── auto-repay/         Opt-in collection on due dates, slot rules and the worker tick
+    ├── notifications/      In-app notifications for borrowers
     ├── webhooks/           Funding notifications from the collections provider
     └── health/             Liveness and readiness
 ```
@@ -143,8 +193,12 @@ All endpoints except `/auth/*`, `/health/*` and `/webhooks/*` need `Authorizatio
 | `POST` | `/wallet/transfers` | Requires an `Idempotency-Key` header |
 | `GET` | `/loans` | The borrower's loans |
 | `POST` | `/loans` | `{ principal, tenureMonths }`; disburses into the wallet |
-| `GET` | `/loans/:id` | Loan with its repayment schedule |
+| `GET` | `/loans/:id` | Loan with its repayment schedule and late fees |
 | `POST` | `/loans/:id/repayments` | `{ amount }`; debits the wallet |
+| `GET` | `/loans/:id/auto-repay` | Whether auto-repay is on, and the next attempt |
+| `PUT` | `/loans/:id/auto-repay` | `{ enabled }`; returns `{ enabled, nextAttempt }` |
+| `GET` | `/loans/:id/auto-repay/attempts` | Settled attempts, newest first |
+| `GET` | `/notifications` | The borrower's in-app notifications, newest first |
 | `POST` | `/webhooks/funding` | Called by the collections provider when a wallet is funded |
 | `GET` | `/health/live`, `/health/ready` | Probes |
 
