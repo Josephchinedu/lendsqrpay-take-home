@@ -73,8 +73,9 @@ export async function getAutoRepay(user: AuthenticatedUser, loanId: number) {
 
 export async function listAttempts(user: AuthenticatedUser, loanId: number) {
   await openLoanForUser(user, loanId);
+  // Only settled attempts are listed: the contract fixes result to four values.
   const rows = await db('auto_repay_attempts')
-    .where({ loan_id: loanId })
+    .where({ loan_id: loanId, status: 'done' })
     .orderBy([
       { column: 'scheduled_at', order: 'desc' },
       { column: 'id', order: 'desc' },
@@ -86,7 +87,7 @@ export async function listAttempts(user: AuthenticatedUser, loanId: number) {
     scheduledAt: formatInstant(new Date(row.scheduled_at)),
     amountAttempted: Number(row.amount_attempted),
     amountCollected: Number(row.amount_collected),
-    result: row.status === 'done' ? (row.result as AttemptResult) : 'running',
+    result: row.result as AttemptResult,
     reason: row.reason as string | null,
   }));
 }
