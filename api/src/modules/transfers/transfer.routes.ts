@@ -3,7 +3,12 @@ import { AppError, ValidationError } from '../../lib/errors';
 import { requireUser } from '../../middleware/authenticate';
 import { rateLimit } from '../../middleware/rate-limit';
 import { input, validate } from '../../middleware/validate';
-import { findStoredResponse, hashRequest, storeResponse } from '../idempotency/idempotency.repository';
+import {
+  claimIdempotencyKey,
+  hashRequest,
+  releaseIdempotencyKey,
+  storeFailedResponse,
+} from '../idempotency/idempotency.repository';
 import { createTransferSchema, idempotencyKeySchema } from './transfer.schemas';
 import { createTransfer } from './transfer.service';
 
@@ -19,24 +24,28 @@ transferRouter.post(
     if (!parsedKey.success) {
       throw new ValidationError([{ path: 'Idempotency-Key', message: 'A valid Idempotency-Key header is required' }]);
     }
-    const key = parsedKey.data;
     const body = input(req, 'body', createTransferSchema);
-    const requestHash = hashRequest(body);
 
-    const stored = await findStoredResponse(user.id, key);
-    if (stored) {
-      if (stored.requestHash !== requestHash) {
-        throw new AppError(422, 'IDEMPOTENCY_KEY_REUSED', 'This Idempotency-Key was used with a different request');
-      }
+    const claim = await claimIdempotencyKey(user.id, parsedKey.data, hashRequest(body));
+    if ('replay' in claim) {
       res.setHeader('Idempotent-Replayed', 'true');
-      res.status(stored.status).json(stored.body);
+      res.status(claim.status).json(claim.body);
       return;
     }
 
-    const receipt = await createTransfer(user, body);
-    const responseBody = { data: receipt };
-    await storeResponse(user.id, key, { requestHash, status: 201, body: responseBody });
-
-    res.status(201).json(responseBody);
+    try {
+      const receipt = await createTransfer(user, body, claim.id);
+      res.status(201).json({ data: receipt });
+    } catch (error) {
+      if (error instanceof AppError && error.status < 500) {
+        await storeFailedResponse(claim.id, {
+          status: error.status,
+          body: { error: { code: error.code, message: error.message, details: error.details } },
+        });
+      } else {
+        await releaseIdempotencyKey(claim.id);
+      }
+      throw error;
+    }
   },
 );

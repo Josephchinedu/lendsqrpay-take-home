@@ -13,6 +13,7 @@ import {
 import { calculateTransferFee } from './fees';
 import type { CreateTransferInput } from './transfer.schemas';
 import { clock } from '../../lib/clock';
+import { completeIdempotencyKey } from '../idempotency/idempotency.repository';
 
 export interface TransferReceipt {
   reference: string;
@@ -25,7 +26,11 @@ export interface TransferReceipt {
   createdAt: string;
 }
 
-export async function createTransfer(user: AuthenticatedUser, input: CreateTransferInput): Promise<TransferReceipt> {
+export async function createTransfer(
+  user: AuthenticatedUser,
+  input: CreateTransferInput,
+  idempotencyId: number,
+): Promise<TransferReceipt> {
   const fee = roundMoney(calculateTransferFee(input.amount));
   const narration = input.narration || null;
 
@@ -100,7 +105,7 @@ export async function createTransfer(user: AuthenticatedUser, input: CreateTrans
       status: 'completed',
     });
 
-    return {
+    const receipt: TransferReceipt = {
       reference,
       amount: input.amount,
       fee,
@@ -110,5 +115,7 @@ export async function createTransfer(user: AuthenticatedUser, input: CreateTrans
       balanceAfter: roundMoney(balanceAfter),
       createdAt: clock.now().toISOString(),
     };
+    await completeIdempotencyKey(trx, idempotencyId, { status: 201, body: { data: receipt } });
+    return receipt;
   });
 }

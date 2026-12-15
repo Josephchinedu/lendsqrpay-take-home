@@ -28,3 +28,15 @@ Repair, once finance agrees the amounts: for each listed wallet, check `transfer
 
 ---
 
+## LP-102: customer debited twice after a bad-network retry
+
+**Root cause.** The idempotency check read the stored response, then ran the transfer, then stored the response, all outside one lock. Two identical requests sent together both found no stored response and both moved money. Nothing in the database stopped a second row with the same key, because the index on `(user_id, idempotency_key)` was not unique.
+
+**Why this fix.** The key is claimed with a unique insert before any money moves. The debit and the completed response are written in the same transaction, so a crash cannot leave money moved with no record, or a record with no money moved. A repeat that arrives while the first request is running gets `409 IDEMPOTENCY_REQUEST_IN_PROGRESS`, as the README contract says. The obvious alternative was a Redis lock. That adds a second source of truth that can expire while the transfer is still committing, and it still does not stop a duplicate row. The database unique index is the one guarantee that holds across API instances.
+
+The migration `20261215100000_harden_idempotency_keys` archives duplicate key rows to `idempotency_keys_archived_duplicates` before it adds the unique index, so it runs on the production data as it is. It removes nothing else.
+
+**Corrupted data.** Twelve customers were debited twice, with a combined extra debit of NGN 1,423,200.00 (the 12 transfers plus NGN 100.00 fee each). `sql/lp-102-duplicate-transfers.sql` lists them with the second reference, the wallets and the amount debited again. Repair, once finance agrees: for each row, post a reversal in one transaction. Credit the sender `amount + fee`, debit the receiver `amount`, and write both ledger rows with a reversal reference. This needs a ledger category for reversals, which the current enum does not have. Add it in an expand migration before running the reversal, so the repair is recorded in the ledger and not hidden in a balance edit.
+
+---
+
