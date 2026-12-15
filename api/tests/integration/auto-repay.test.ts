@@ -185,8 +185,9 @@ describe('auto-repay', () => {
     await runAutoRepayTick();
 
     const attempts = await db('auto_repay_attempts').where({ loan_id: loanId }).orderBy('scheduled_at').pluck('scheduled_at');
-    // The first tick catches up on the missed 14:00 slot; no slot is repeated or skipped after midnight.
+    // Every slot runs once, in order, including the 08:00 slot on the due date and the one after midnight.
     expect(attempts.map((at) => new Date(at).toISOString())).toEqual([
+      LAGOS_0800_D1,
       LAGOS_1400_D1,
       LAGOS_2000_D1,
       '2026-01-11T07:00:00.000Z',
