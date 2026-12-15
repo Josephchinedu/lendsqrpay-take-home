@@ -31,6 +31,11 @@ const schema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
+  AUTO_REPAY_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  AUTO_REPAY_TICK_INTERVAL_MS: z.coerce.number().int().positive().default(60 * 1000),
 });
 
 const env = schema.parse(process.env);
@@ -75,10 +80,15 @@ export const config = {
   },
   jobs: {
     overdueSweepIntervalMs: env.OVERDUE_SWEEP_INTERVAL_MS,
+    autoRepayTickIntervalMs: env.AUTO_REPAY_TICK_INTERVAL_MS,
   },
   lateFees: {
     enabled: env.LATE_FEES_ENABLED,
   },
+  // Mutable so tests can switch the flag per case; the value is still read once at startup.
+  autoRepay: {
+    enabled: env.AUTO_REPAY_ENABLED,
+  } as { enabled: boolean },
 } as const;
 
 export type AppConfig = typeof config;

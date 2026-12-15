@@ -81,7 +81,7 @@ export async function accrueLateFees(now: Date = clock.now()): Promise<{ loans: 
   return { loans: loanIds.length, days };
 }
 
-async function accrueForLoan(loanId: number, today: string): Promise<number> {
+export async function accrueForLoan(loanId: number, today: string): Promise<number> {
   return db.transaction(async (trx) => {
     const loan = await trx<LoanRow>('loans').where({ id: loanId }).forUpdate().first();
     if (!loan || loan.status === 'closed') {

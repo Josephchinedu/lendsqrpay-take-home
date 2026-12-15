@@ -8,8 +8,10 @@ import { logger } from './lib/logger';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { requestContext } from './middleware/request-context';
 import { authRouter } from './modules/auth/auth.routes';
+import { autoRepayRouter } from './modules/auto-repay/auto-repay.routes';
 import { healthRouter } from './modules/health/health.routes';
 import { loanRouter } from './modules/loans/loan.routes';
+import { notificationRouter } from './modules/notifications/notification.routes';
 import { walletRouter } from './modules/wallets/wallet.routes';
 import { webhookRouter } from './modules/webhooks/webhook.routes';
 
@@ -44,6 +46,8 @@ export function createApp() {
   app.use('/auth', authRouter);
   app.use('/wallet', walletRouter);
   app.use('/loans', loanRouter);
+  app.use('/loans', autoRepayRouter);
+  app.use('/notifications', notificationRouter);
   app.use('/webhooks', webhookRouter);
 
   app.use(notFoundHandler);

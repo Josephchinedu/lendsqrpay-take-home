@@ -9,6 +9,9 @@ export async function resetDatabase(): Promise<void> {
   await redis.flushdb();
   await db.raw('SET FOREIGN_KEY_CHECKS = 0');
   for (const table of [
+    'notifications',
+    'auto_repay_attempts',
+    'auto_repay_settings',
     'late_fee_accruals',
     'idempotency_keys',
     'funding_events',
