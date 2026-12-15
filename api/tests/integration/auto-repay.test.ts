@@ -186,7 +186,7 @@ describe('auto-repay', () => {
 
     const attempts = await db('auto_repay_attempts').where({ loan_id: loanId }).orderBy('scheduled_at').pluck('scheduled_at');
     // Every slot runs once, in order, including the 08:00 slot on the due date and the one after midnight.
-    expect(attempts.map((at) => new Date(at).toISOString())).toEqual([
+    expect(attempts.map((at) => new Date(at).toISOString().replace('.000Z', 'Z'))).toEqual([
       LAGOS_0800_D1,
       LAGOS_1400_D1,
       LAGOS_2000_D1,
