@@ -98,3 +98,15 @@ Not on the ticket list. The README says every call to `POST /webhooks/funding` c
 
 ---
 
+## LP-105: transaction history takes 4 to 9 seconds for older accounts
+
+**Root cause.** `ledger_entries` had no index that starts with `wallet_id`. Every history page scanned the whole table, sorted it, and then applied the page offset, and the count query scanned it again. Older accounts have more rows, so they were slowest, and the dashboard timed out.
+
+**Why this fix.** A composite index on `(wallet_id, created_at, id)` lets MySQL read one wallet's rows already in the sort order, and the count reads only that wallet's rows. The migration uses `ALGORITHM=INPLACE, LOCK=NONE`, so it builds the index without blocking writes on the large table. The obvious alternatives were a cache for the first page, which goes stale after every transfer, and a summary table of counts, which adds a write to every money path.
+
+**Measured locally (seed, 50,000 ledger rows, one heavy wallet).** The page query went from a full scan (`type ALL`, `Using filesort`) to an index read (`ref idx_ledger_wallet_created`, backward index scan), and from 0.07 s to 0.01 s. The seed is far smaller than production, so the gain on production will be larger.
+
+**Corrupted data.** None. Repair: none. Watch the index build in production and its disk use before the deploy.
+
+---
+
