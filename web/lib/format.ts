@@ -20,6 +20,15 @@ const dateTimeFormatter = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Africa/Lagos',
 });
 
+const dateTimeLongFormatter = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  timeZone: 'Africa/Lagos',
+});
+
 export function formatNaira(amount: number): string {
   return naira.format(amount);
 }
@@ -31,6 +40,11 @@ export function formatDate(value: string | Date): string {
 
 export function formatDateTime(value: string | Date): string {
   return dateTimeFormatter.format(new Date(value));
+}
+
+/** Date and time in Lagos, e.g. "10 Jan 2026, 08:00". */
+export function formatLagosDateTime(value: string | Date): string {
+  return dateTimeLongFormatter.format(new Date(value));
 }
 
 export function initials(name: string): string {

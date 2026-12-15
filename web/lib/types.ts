@@ -68,6 +68,27 @@ export interface LoanDetail extends LoanSummary {
   schedule: Instalment[];
 }
 
+export interface AutoRepayNextAttempt {
+  at: string;
+  amount: number;
+}
+
+export interface AutoRepaySetting {
+  enabled: boolean;
+  nextAttempt: AutoRepayNextAttempt | null;
+}
+
+export type AutoRepayResult = 'collected' | 'partial' | 'nothing_collected' | 'failed' | 'running';
+
+export interface AutoRepayAttempt {
+  id: number;
+  scheduledAt: string;
+  amountAttempted: number;
+  amountCollected: number;
+  result: AutoRepayResult;
+  reason: string | null;
+}
+
 export interface TransferReceipt {
   reference: string;
   amount: number;
