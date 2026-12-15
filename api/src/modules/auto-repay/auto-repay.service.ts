@@ -33,7 +33,11 @@ async function openLoanForUser(user: AuthenticatedUser, loanId: number): Promise
   return loan;
 }
 
+/** The next slot and what it would collect. Reported whether or not auto-repay is on, so the borrower can preview it. */
 function nextAttemptFor(loan: LoanRow, now: Date): { at: string; amount: number } | null {
+  if (loan.status === 'closed') {
+    return null;
+  }
   const schedule = parseSchedule(loan.schedule);
   const [next] = slotsBetween(schedule, now, new Date(now.getTime() + YEAR_MS));
   if (!next) {
@@ -57,14 +61,14 @@ export async function setAutoRepay(user: AuthenticatedUser, loanId: number, enab
     .onConflict('loan_id')
     .merge(['enabled', 'updated_at']);
 
-  return { enabled, nextAttempt: enabled ? nextAttemptFor(loan, now) : null };
+  return { enabled, nextAttempt: nextAttemptFor(loan, now) };
 }
 
 export async function getAutoRepay(user: AuthenticatedUser, loanId: number) {
   const loan = await openLoanForUser(user, loanId);
   const setting = await db('auto_repay_settings').where({ loan_id: loanId }).first('enabled');
   const enabled = Boolean(setting?.enabled);
-  return { enabled, nextAttempt: enabled && loan.status !== 'closed' ? nextAttemptFor(loan, clock.now()) : null };
+  return { enabled, nextAttempt: nextAttemptFor(loan, clock.now()) };
 }
 
 export async function listAttempts(user: AuthenticatedUser, loanId: number) {
