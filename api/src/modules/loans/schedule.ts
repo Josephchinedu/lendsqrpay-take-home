@@ -41,20 +41,27 @@ export function buildRepaymentSchedule({
   tenureMonths: number;
   startDate: Date;
 }): Instalment[] {
-  const totalKobo = toKobo(principal) + toKobo(interest);
-  const instalmentKobo = Math.round(totalKobo / tenureMonths);
-  const principalKobo = Math.round(toKobo(principal) / tenureMonths);
+  const principalParts = splitKobo(toKobo(principal), tenureMonths);
+  const interestParts = splitKobo(toKobo(interest), tenureMonths);
 
   return Array.from({ length: tenureMonths }, (_, index) => ({
     number: index + 1,
     dueDate: toDateString(addMonths(startDate, index + 1)),
-    principal: fromKobo(principalKobo),
-    interest: fromKobo(instalmentKobo - principalKobo),
-    amount: fromKobo(instalmentKobo),
+    principal: fromKobo(principalParts[index] as number),
+    interest: fromKobo(interestParts[index] as number),
+    amount: fromKobo((principalParts[index] as number) + (interestParts[index] as number)),
     amountPaid: 0,
     status: 'pending' as const,
     paidAt: null,
   }));
+}
+
+/** Splits an amount in kobo into equal parts; the last part takes the remainder so the parts add up exactly. */
+function splitKobo(totalKobo: number, parts: number): number[] {
+  const base = Math.floor(totalKobo / parts);
+  return Array.from({ length: parts }, (_, index) =>
+    index === parts - 1 ? totalKobo - base * (parts - 1) : base,
+  );
 }
 
 export function outstandingOnSchedule(schedule: Instalment[]): number {

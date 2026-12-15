@@ -60,3 +60,13 @@ The migration `20261215100000_harden_idempotency_keys` archives duplicate key ro
 
 ---
 
+## LP-103: instalments do not add up to the total repayable
+
+**Root cause.** `buildRepaymentSchedule` divided principal and total by the tenure and rounded each instalment, so the rounding was never added back. For a NGN 100,000 loan at 5% over 3 months, the instalments total NGN 114,999.99 against NGN 115,000.00 repayable.
+
+**Why this fix.** Principal and interest are each split into kobo, and the last instalment takes the remainder. Each instalment is then its own principal plus interest, so the three totals always match the loan. The obvious alternative, rounding the total instead and computing the last amount from it, still lets the principal column drift from the principal on the loan.
+
+**Corrupted data.** 1,488 loans on the seed have a schedule that is short of the loan totals, by up to NGN 0.02 each. `sql/lp-103-schedule-mismatch.sql` lists them with the gap. Repair, for open loans only: change the last instalment's `amount`, `principal` and `interest` by the gap, so the schedule matches `total_repayable` and `principal`. Skip loans where the last instalment is already paid, since changing it would change what the customer has settled. Do it in one transaction per loan, and report the count of closed loans separately, because their gap is presentation only.
+
+---
+
