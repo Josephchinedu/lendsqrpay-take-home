@@ -102,3 +102,4 @@ services:
     name: lendsqrpay-redis
     plan: starter
     maxmemoryPolicy: noeviction
+    ipAllowList: [] # empty: only other Render services can connect
