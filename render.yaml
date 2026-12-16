@@ -30,7 +30,7 @@ services:
         value: lendsqrpay
       - key: REDIS_URL
         fromService:
-          type: redis
+          type: keyvalue
           name: lendsqrpay-redis
           property: connectionString
       - key: JWT_SECRET
@@ -71,7 +71,7 @@ services:
         value: lendsqrpay
       - key: REDIS_URL
         fromService:
-          type: redis
+          type: keyvalue
           name: lendsqrpay-redis
           property: connectionString
       - key: ADJUTOR_BASE_URL
@@ -98,7 +98,7 @@ services:
       - key: API_URL
         sync: false # the API's public URL, e.g. https://lendsqrpay-api.onrender.com
 
-  - type: redis
+  - type: keyvalue
     name: lendsqrpay-redis
     plan: starter
     maxmemoryPolicy: noeviction
