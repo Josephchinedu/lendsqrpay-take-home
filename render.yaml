@@ -1,0 +1,104 @@
+# Render Blueprint for LendsqrPay.
+# MySQL is not on Render, so DB_* values come from an external MySQL 8 provider.
+services:
+  - type: web
+    name: lendsqrpay-api
+    runtime: node
+    rootDir: api
+    plan: starter
+    numInstances: 2
+    buildCommand: npm ci && npm run build
+    preDeployCommand: npm run migrate:prod
+    startCommand: npm run start
+    healthCheckPath: /health/ready
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: CORS_ORIGINS
+        sync: false # the web app's public URL, e.g. https://lendsqrpay-web.onrender.com
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        value: "3306"
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_NAME
+        value: lendsqrpay
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: lendsqrpay-redis
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADJUTOR_BASE_URL
+        sync: false
+      - key: ADJUTOR_API_KEY
+        sync: false
+      - key: PROVIDER_WEBHOOK_SECRET
+        sync: false
+      - key: LATE_FEES_ENABLED
+        value: "false"
+      - key: AUTO_REPAY_ENABLED
+        value: "false"
+
+  - type: worker
+    name: lendsqrpay-worker
+    runtime: node
+    rootDir: api
+    plan: starter
+    numInstances: 2
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start:worker
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        value: "3306"
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_NAME
+        value: lendsqrpay
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: lendsqrpay-redis
+          property: connectionString
+      - key: ADJUTOR_BASE_URL
+        sync: false
+      - key: ADJUTOR_API_KEY
+        sync: false
+      - key: LATE_FEES_ENABLED
+        value: "false"
+      - key: AUTO_REPAY_ENABLED
+        value: "false"
+
+  - type: web
+    name: lendsqrpay-web
+    runtime: node
+    rootDir: web
+    plan: starter
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: API_URL
+        sync: false # the API's public URL, e.g. https://lendsqrpay-api.onrender.com
+
+  - type: redis
+    name: lendsqrpay-redis
+    plan: starter
+    maxmemoryPolicy: noeviction
