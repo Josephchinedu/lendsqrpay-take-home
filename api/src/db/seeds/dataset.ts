@@ -71,6 +71,7 @@ export interface SeedLoan {
   interest_rate: number;
   interest: number;
   total_repayable: number;
+  late_fees_accrued: number;
   amount_paid: number;
   tenure_months: number;
   status: 'active' | 'overdue' | 'closed';
@@ -306,6 +307,7 @@ export function buildDataset(now: Date, seed = 20250611): SeedDataset {
       interest_rate: terms.interestRate,
       interest: terms.interest,
       total_repayable: terms.totalRepayable,
+      late_fees_accrued: 0,
       amount_paid: paidKobo / 100,
       tenure_months: tenure,
       status,
@@ -470,7 +472,11 @@ export function buildDataset(now: Date, seed = 20250611): SeedDataset {
 
   ledger.sort((a, b) => a.created_at.getTime() - b.created_at.getTime());
 
-  return { users, wallets, ledger, loans, repayments, transfers, idempotencyKeys, fundingEvents };
+  // A duplicate transfer reuses its key on purpose (the LP-102 case), but the app stores one
+  // idempotency record per user and key, so only the first record is kept.
+  const uniqueKeys = [...new Map(idempotencyKeys.map((row) => [`${row.user_id}|${row.idempotency_key}`, row])).values()];
+
+  return { users, wallets, ledger, loans, repayments, transfers, idempotencyKeys: uniqueKeys, fundingEvents };
 }
 
 export function accountNumberFor(walletId: number): string {
