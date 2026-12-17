@@ -87,4 +87,30 @@ The cost is that late fees start later. The alternative is to accept wrong outst
 
 ## Hosting
 
-The brief asks for two API instances and two worker instances. That needs a Render or Vercel project, which only the account owner can create. This isn't done yet.
+The app runs on Render. `render.yaml` at the repo root describes everything, and Render reads it from the `main` branch.
+
+| Piece | Render service | Instances | Notes |
+| --- | --- | --- | --- |
+| API | `lendsqrpay-api` | 2 | Runs the database migrations before each deploy, then starts. Health checks use `/health/ready`. |
+| Worker | `lendsqrpay-worker` | 2 | Runs the overdue sweep, late-fee accrual and the auto-repay tick. |
+| Web app | `lendsqrpay-web` | 1 | Next.js. Talks to the API through `API_URL`. |
+| Redis | `lendsqrpay-redis` | 1 | Shared rate limits, so every API instance sees the same counts. |
+| MySQL | External (Aiven) | 1 | Render has no MySQL. The API and the worker both connect with the `DB_*` values. |
+
+Live addresses:
+
+- Web app: https://lendsqrpay-web.onrender.com
+- API: https://lendsqrpay-api.onrender.com
+
+Two decisions follow from the layout:
+
+- **The migration runs once per deploy, before the new instances start.** Each API instance would otherwise try to migrate at the same time. The expand migrations are safe to run while the old API is still serving traffic. The contract migration is not, and waits until no old instance is left (see Rollout above).
+- **Two worker instances can run the same tick.** Each due slot is claimed with an insert on a unique key, so only one instance can take it. The other instance gets a duplicate-key error and moves on.
+
+The database connection uses TLS, because the Aiven server requires it. Set `DB_SSL=true` and paste the provider's CA certificate into `DB_SSL_CA`. Without the certificate, the app refuses the connection, because it checks the server's identity.
+
+Open items:
+
+- Sign-up and loan applications need a real Karma key in `ADJUTOR_API_KEY`. Without it, they return 503. The app fails closed rather than skip the check.
+- The demo data comes from the seed script. Run `npm run seed` once against the hosted database, with the same `DB_*` values and the CA certificate.
+- The paid Render plan is needed for two instances of each service. The free tier allows one instance and sleeps when idle.

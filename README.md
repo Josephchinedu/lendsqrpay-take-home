@@ -50,6 +50,21 @@ npm ci
 npm run dev                   # http://localhost:3000
 ```
 
+## Live deployment
+
+The app is hosted on Render. The web app is at https://lendsqrpay-web.onrender.com and the API is at https://lendsqrpay-api.onrender.com. The API health check is `GET /health/ready`.
+
+The Render blueprint is `render.yaml`. Render reads it from `main`, so a push to `main` redeploys the services. The services are `lendsqrpay-api` (2 instances), `lendsqrpay-worker` (2 instances), `lendsqrpay-web` and `lendsqrpay-redis`. MySQL is an external MySQL 8 database, because Render doesn't offer one.
+
+To set up a new copy:
+
+1. Create a MySQL 8 database and note its host, port, user, password and name.
+2. In Render, choose New > Blueprint and connect this repository.
+3. Fill in the values Render asks for: `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_SSL_CA`, `CORS_ORIGINS` and `API_URL` (the two public URLs), `ADJUTOR_BASE_URL`, `ADJUTOR_API_KEY`, and `PROVIDER_WEBHOOK_SECRET`.
+4. Seed the database once from your machine, with the same `DB_*` values: `npm run seed` in `api/`.
+
+The reasoning behind the layout is in [DESIGN.md](DESIGN.md#hosting).
+
 ## Feature flags
 
 Two features are off by default. Turn them on in the worker and API environments.
