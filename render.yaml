@@ -16,6 +16,8 @@ services:
         value: "22"
       - key: NODE_ENV
         value: production
+      - key: NPM_CONFIG_PRODUCTION
+        value: "false"
       - key: CORS_ORIGINS
         sync: false # the web app's public URL, e.g. https://lendsqrpay-web.onrender.com
       - key: DB_HOST
@@ -59,6 +61,8 @@ services:
         value: "22"
       - key: NODE_ENV
         value: production
+      - key: NPM_CONFIG_PRODUCTION
+        value: "false"
       - key: DB_HOST
         sync: false
       - key: DB_PORT
@@ -95,6 +99,8 @@ services:
         value: "22"
       - key: NODE_ENV
         value: production
+      - key: NPM_CONFIG_PRODUCTION
+        value: "false"
       - key: API_URL
         sync: false # the API's public URL, e.g. https://lendsqrpay-api.onrender.com
 
