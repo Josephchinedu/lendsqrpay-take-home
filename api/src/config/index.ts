@@ -13,6 +13,8 @@ const schema = z.object({
   DB_NAME: z.string().default('lendsqrpay'),
   DB_POOL_MIN: z.coerce.number().int().nonnegative().default(2),
   DB_POOL_MAX: z.coerce.number().int().positive().default(20),
+  DB_SSL: z.enum(['true', 'false']).default('false'),
+  DB_SSL_CA: z.string().default(''),
   REDIS_URL: z.string().default('redis://127.0.0.1:6378'),
   JWT_SECRET: z.string().optional(),
   JWT_EXPIRES_IN: z.string().default('12h'),
@@ -54,6 +56,8 @@ export const config = {
     password: env.DB_PASSWORD,
     database: env.DB_NAME,
     pool: { min: env.DB_POOL_MIN, max: env.DB_POOL_MAX },
+    ssl: env.DB_SSL === 'true',
+    sslCa: env.DB_SSL_CA.replace(/\\n/g, '\n'),
   },
   redisUrl: env.REDIS_URL,
   auth: {
